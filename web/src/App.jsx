@@ -84,6 +84,12 @@ const UndoBtns = ({ act, hist }) => (
     <button onClick={act.redo} disabled={!hist[1]} title={isTouch() ? undefined : tx('Refazer (Ctrl+Shift+Z)')}>↷ {tx('Refazer')}</button>
   </span>
 )
+// fundo do topo do deck: a ilustração do comandante (ou da capa), só a arte sem moldura (art_crop da edição escolhida;
+// a imagem própria traz a moldura, por isso não), desvanecida da direita para baixo-esquerda (index.css .deck-tab.hero)
+const heroProps = (data, deck) => {
+  const c = data && deck ? data.byName.get(deck.commanders?.[0] || deck.cover || '') : null
+  return c ? { className: 'view deck-tab hero', style: { '--hero': `url("${img(c, 'art_crop', false, pidOf(deck, c.n))}")` } } : { className: 'view deck-tab' }
+}
 const GROUP_L = { Outras: tx('Outras'), Desconhecidas: tx('Desconhecidas') }
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem storage */ } } }
 
@@ -724,7 +730,7 @@ export default function App() {
           {tab === 'draft' && <DraftView {...{ data, setDeck, act }} />}
           {tab === 'analise' && <AnalysisView {...{ data, deck, fmt, ctx, act, issues }} />}
           {tab === 'deck' && (
-            <div className="view deck-tab">
+            <div {...heroProps(data, deck)}>
               <div className="deck-top">
               <label className="dt-name"><span aria-hidden="true">✎</span><input className="deck-name" value={deck.name} onChange={e => setDeck(d => ({ ...d, name: e.target.value }))} aria-label={tx('Nome do deck')} placeholder={tx('Nome do deck')} enterKeyHint="done" onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }} /></label>
               <button className="ep-btn" onClick={() => setShowEpic(true)} title={tx('Epificar nomes: sugestões de nomes épicos para este deck')} aria-label={tx('Epificar nomes')}>✨</button>
