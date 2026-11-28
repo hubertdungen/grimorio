@@ -76,7 +76,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .empty-hint { margin-top: 18px; }  /* «Deck vazio» no painel do deck (.hint é o ⓘ das análises) */
 .deck-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
 .notes { width: 100%; min-height: 70px; margin-top: 10px; resize: vertical; }
-.peek { position: fixed; width: 240px; pointer-events: none; z-index: 70; display: none; perspective: 1100px; }
+.peek { position: fixed; width: 240px; pointer-events: none; z-index: 205; display: none; perspective: 1100px; }
 .peek-in { position: relative; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
 .peek.flipped .peek-in { transform: rotateY(180deg); }
 .peek.grow { animation: peekgrow .24s cubic-bezier(.2, .8, .2, 1); transform-origin: center; }
