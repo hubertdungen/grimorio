@@ -12,6 +12,13 @@ import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRec
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
 import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource, ZoomImg } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
+import { startUpscale } from './upjobs.js'
+import { upscale } from './upscale.js'
+import { toBlob } from './alterart.js'
+
+// ⤢ ampliar no fim as já usadas: em segundo plano (o aviso do canto), uma de cada vez (o Real-ESRGAN pesa), e cada
+// versão ampliada substitui a arte dessa carta no deck, mesmo com a janela fechada
+let upChain = Promise.resolve()
 
 const lsGet = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
@@ -126,6 +133,21 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         const st = jobRef.current.settings, it = jobRef.current.items[k], rc = pickRecipe({ custom: it.custom?.trim() || st.custom, mode: st.mode, altName: it.alt ? it.altName || '' : '', frame: st.mode === 'card' ? st.frame || '' : '', font: st.mode === 'card' || st.mode === 'fullart' ? st.font || '' : '' })
         act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: 'use', k, url })
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
+    })
+  }
+  const [upAll, setUpAll] = useState(false)
+  const upUsed = () => {
+    setUpAll(true)
+    jobRef.current.items.forEach((x, k) => {
+      if (x.status !== 'used' || !x.used) return
+      const src = x.used, n = x.n, deckId = deck.id
+      startUpscale({
+        key: `lote:${deckId || 'novo'}:${n}`, label: n, scale: 2,
+        work: prog => (upChain = upChain.catch(() => {}).then(async () => {
+          try { return await post(await toBlob(await upscale(await (await fetch(fetchable(src))).blob(), 2, prog))) } catch (e) { throw new Error(e.message === 'grande' ? tx('A imagem ficaria grande demais; experimenta ×2.') : tx('Não consegui ampliar: {e}', { e: e.message })) }
+        })),
+        onDone: async url => { rememberAlter(n, url, null); apply({ t: 'use', k, url }); await act.setArtIn(deckId, n, url) },
+      })
     })
   }
   const useFirsts = () => job.items.forEach((x, k) => { if (x.status === 'ok' && x.results.length && !saving.has(k)) use(k, x.results[0]) })
@@ -283,6 +305,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         {msg && <p className="small muted" role="status">{msg}</p>}
 
         {started && finished(job) && !gpt && <p className="ab-sum">{tx('Fim do lote: {u} usadas, {p} por escolher, {s} saltadas, {e} com erro · custo real estimado ≈ US$ {c}', { u: cnt('used'), p: pending, s: cnt('skip'), e: errs, c: num(job.spent, 3) })}</p>}
+        {started && cnt('used') > 0 && <div className="row-btns"><button className="small" disabled={upAll} onClick={upUsed} title={tx('Em segundo plano, uma de cada vez; cada versão ampliada substitui a arte dessa carta no deck, mesmo que feches a janela')}>⤢ {upAll ? tx('A ampliar as usadas (vê o canto)…') : tx('Ampliar ×2 todas as usadas ({n})', { n: cnt('used') })}</button></div>}
         {gpt && started && !cur && pending === 0 && <p className="ab-sum">{tx('Fim do lote: {u} usadas, {s} saltadas.', { u: cnt('used'), s: cnt('skip') })}</p>}
 
         <ul className="ab-list">{job.items.map((x, k) => {
