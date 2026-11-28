@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tx, num } from './i18n.js'
-import { img } from './data.js'
+import { img, TYPES, TYPE_LABEL } from './data.js'
 import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
 import { artBox, basePrompt, finalPrompt, layoutOf, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
@@ -22,6 +22,8 @@ let upChain = Promise.resolve()
 
 const lsGet = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
+// o texto extra por tipo de carta (ex.: todos os feitiços com outra moldura): os tipos da linha de tipo da carta
+const typesOf = c => TYPES.filter(t => new RegExp(`\\b${t}\\b`).test(c?.t || ''))
 const ST = () => ({ wait: tx('na fila'), run: tx('a gerar…'), ok: tx('pronta'), err: tx('erro'), skip: tx('saltada'), used: tx('✓ usada') })
 
 // impressões da Scryfall (moldura e texto de ambiente) de várias cartas num pedido; sem rede: {} (moldura moderna)
@@ -101,7 +103,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     const idx = Math.max(0, j.items.findIndex(x => x.n === it.n)), mine = s.refRotate && s.refs.length > 1 ? [s.refs[idx % s.refs.length]] : s.refs
     const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...mine.map(r => r.src)].slice(0, orig || whole ? 3 : 4)
     const alt = whole && it.alt, an = alt ? (it.altName || '').trim() : ''
-    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard, layout: layoutOf(pr) })
+    const byT = typesOf(c).map(t => s.byType?.[t]?.trim()).filter(Boolean)  // junta-se ao texto comum (ou ao da carta)
+    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: [it.custom.trim() || s.custom, ...byT].filter(Boolean).join('. '), mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard, layout: layoutOf(pr) })
     let cardP = null
     return { c, pid, box, mode, aspect: 'card', orig, noCard, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }
@@ -137,7 +140,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
     })
   }
-  const [upAll, setUpAll] = useState(false)
+  const [upAll, setUpAll] = useState(false), [tyTab, setTyTab] = useState('')
   const upUsed = () => {
     setUpAll(true)
     jobRef.current.items.forEach((x, k) => {
@@ -261,6 +264,15 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
           </fieldset>
           <label className="small">{tx('Personalizar (para todas; cada carta pode ter o seu texto)')}
             <input value={S.custom} onChange={e => setS({ custom: e.target.value })} placeholder={tx('ex.: aguarela, noite de lua cheia, tudo em tons de verde…')} /></label>
+          {(() => {  // ✎ por tipo de carta: um texto extra para todas as cartas de um tipo (só os tipos que o lote tem)
+            const have = TYPES.filter(t => job.items.some(x => typesOf(data.byName.get(x.n)).includes(t))), cur = have.includes(tyTab) ? tyTab : have[0]
+            const filled = have.filter(t => S.byType?.[t]?.trim()).length
+            return have.length > 0 && <details className="ab-bytype" open={filled > 0}>
+              <summary className="small">✎ {tx('Por tipo de carta')}{filled ? ` (${filled})` : ''} <small className="muted">{tx('um texto extra para todas as cartas de um tipo, ex.: os feitiços com outra moldura')}</small></summary>
+              <div className="seg">{have.map(t => <button key={t} className={cur === t ? 'on' : ''} onClick={() => setTyTab(t)}>{TYPE_LABEL[t]}{S.byType?.[t]?.trim() ? ' •' : ''}</button>)}</div>
+              <input value={S.byType?.[cur] || ''} disabled={started && job.running && !finished(job)} onChange={e => setS({ byType: { ...(S.byType || {}), [cur]: e.target.value } })} placeholder={tx('ex.: moldura com runas roxas e pergaminho; para os {t}', { t: TYPE_LABEL[cur].toLowerCase() })} />
+            </details>
+          })()}
           <div className="alter-refs">
             <span className="small">{tx('Referências de estilo (até 3)')}</span>
             <div className="alter-thumbs">{S.refs.map(r => <button key={r.src} className="alter-thumb on" onClick={() => setS({ refs: S.refs.filter(x => x !== r) })} title={tx('Tirar')}><img src={fetchable(r.src)} alt="" /><small>{r.label} ×</small></button>)}</div>

@@ -4810,3 +4810,4 @@ select.demote:hover { border-color: var(--gold); }
 .ab-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ab-acts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .ab-res figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.ab-bytype { display: grid; gap: 6px; margin: 4px 0; } .ab-bytype summary { cursor: pointer; } .ab-bytype .seg { flex-wrap: wrap; }
