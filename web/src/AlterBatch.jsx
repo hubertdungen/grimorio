@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img } from './data.js'
 import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
-import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRecipe } from './alterart.js'
+import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
 import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
@@ -32,6 +32,9 @@ async function fetchPrints(cards, deck) {
   return out
 }
 
+// já tem alter art: uma imagem própria no deck ou alter arts geradas neste aparelho (o histórico do alterart.js)
+const hasAlter = (deck, n) => !!deck.art?.[n] || alterHistory(n).length > 0
+
 export default function AlterBatch({ names: picked, deck, data, act, onClose }) {
   useBackClose(true, onClose)
   const key = `deck:${deck.id || deck.name}`
@@ -47,7 +50,11 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const jobRef = useRef(job); jobRef.current = job
   const urls = useRef(new WeakMap()).current
   const urlOf = b => { let u = urls.get(b); if (!u) { u = URL.createObjectURL(b); urls.set(b, u) } return u }
-  const cands = useMemo(() => (picked ? picked.map(n => data.byName.get(n)).filter(Boolean) : batchCards(deck, data, filt)), [picked, deck, data, filt])
+  // as que já têm alter art ficam escondidas (não se paga outra vez sem querer); «Mostrar e incluir» volta a pô-las no lote
+  const [showHad, setShowHad] = useState(false)
+  const base = useMemo(() => (picked ? picked.map(n => data.byName.get(n)).filter(Boolean) : batchCards(deck, data, filt)), [picked, deck, data, filt])
+  const had = useMemo(() => new Set(base.filter(c => hasAlter(deck, c.n)).map(c => c.n)), [base, deck])
+  const cands = useMemo(() => (showHad ? base : base.filter(c => !had.has(c.n))), [base, had, showHad])
   const prs = useRef(null)
   const prints = () => (prs.current ??= fetchPrints(jobRef.current.items.map(x => data.byName.get(x.n)).filter(Boolean), deck))
 
@@ -188,10 +195,13 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         <button className="close" onClick={close} aria-label={tx('Fechar')}>×</button>
         <h3>✨ {tx('Alter arts de {n} carta|Alter arts de {n} cartas', { n })}</h3>
         {resumed && <p className="small ok-t">{tx('Lote retomado: os resultados ficaram guardados neste aparelho.')}{job.paused && ` ${tx('Está em pausa: carrega em «Retomar» para continuar.')}`} <button className="link small" onClick={fresh}>{tx('começar outro lote')}</button></p>}
+        {!started && had.size > 0 && <p className="small ab-had">🎨 {showHad
+          ? <>{tx('{n} carta que já tem alter art está no lote.|{n} cartas que já têm alter art estão no lote.', { n: had.size })} <button className="link small" onClick={() => setShowHad(false)}>{tx('Esconder')}</button></>
+          : <>{tx('{n} carta já tem alter art e ficou escondida.|{n} cartas já têm alter art e ficaram escondidas.', { n: had.size })} <button className="link small" onClick={() => setShowHad(true)}>{tx('Mostrar e incluir')}</button></>}</p>}
         <details className="ab-set" open={!started}>
           <summary className="small">{tx('Definições (para todas as cartas)')}</summary>
           {!picked && !started && <fieldset className="alter-opts"><legend className="small">{tx('Que cartas')}</legend>
-            {[['creatures', tx('só criaturas')], ['nonlands', tx('sem terrenos')], ['nobasics', tx('sem terrenos básicos')], ['noown', tx('só as que ainda não têm imagem própria')]].map(([k, l]) => (
+            {[['creatures', tx('só criaturas')], ['nonlands', tx('sem terrenos')], ['nobasics', tx('sem terrenos básicos')]].map(([k, l]) => (
               <label key={k} className="chk"><input type="checkbox" checked={!!filt[k]} onChange={e => setFilt({ ...filt, [k]: e.target.checked })} /> {l}</label>))}
           </fieldset>}
           <fieldset className="alter-opts"><legend className="small">{tx('Quem gera')}</legend>
@@ -265,7 +275,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
             <li key={x.n} className={`ab-it st-${x.status}`}>
               <img className="ab-orig" src={img(c, 'normal', false, deck.prints?.[c.n]?.id || null)} alt={x.n} loading="lazy" />
               <div className="ab-body">
-                <div className="ab-head"><b>{x.n}</b> <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
+                <div className="ab-head"><b>{x.n}</b> {had.has(x.n) && <span className="ab-hadtag" title={tx('Já tem alter art ou imagem própria')}>🎨 {tx('já tem')}</span>} <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
                   {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}</div>
                 {x.err && <small className="bad-t">{x.err}</small>}
                 {!['used', 'skip'].includes(x.status) && <input className="ab-custom" value={x.custom} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'custom', k, v: e.target.value })} placeholder={tx('texto só desta carta (substitui o comum)')} />}
