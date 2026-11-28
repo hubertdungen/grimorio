@@ -10,7 +10,7 @@ import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
 import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
-import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi } from './AlterArt.jsx'
+import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
 
 const lsGet = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
@@ -39,7 +39,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   useBackClose(true, onClose)
   const key = `deck:${deck.id || deck.name}`
   const [cfg, setCfg] = useState(null), [job, setJob] = useState(null), [resumed, setResumed] = useState(false)
-  const [filt, setFilt] = useState({ nobasics: true }), [q, setQ] = useState(''), [loose, setLoose] = useState([]), [msg, setMsg] = useState('')
+  const [filt, setFilt] = useState({ nobasics: true }), [loose, setLoose] = useState([]), [msg, setMsg] = useState('')
   const [saving, setSaving] = useState(() => new Set()), [tick, setTick] = useState(0)
   const [enlarge, enlView] = useEnlarge()
   const dispatch = a => setJob(j => reduce(j, a))
@@ -188,8 +188,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   if (!job) return null
   const n = job.items.length, cnt = s => job.items.filter(x => x.status === s).length
   const done = n - cnt('wait') - cnt('run'), errs = cnt('err'), pending = job.items.filter(x => x.status === 'ok' && x.results.length).length
-  const mine = (S.refs || []).length < 3 && q.trim().length >= 2 ? data.cards.filter(x => x.n.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
-  const addRef = r => { if (!S.refs.some(x => x.src === r.src)) setS({ refs: [...S.refs, r].slice(0, 3) }); setQ('') }
+  const addRef = r => { if (!S.refs.some(x => x.src === r.src)) setS({ refs: [...S.refs, r].slice(0, 3) }) }
   return createPortal(
     <div className="modal-bg" onClick={close}>
       <div className="modal alter abatch" role="dialog" aria-label={tx('Alter arts em lote')} onClick={e => e.stopPropagation()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (gpt && started) bring(e.dataTransfer.files) }}>
@@ -223,8 +222,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
           <div className="alter-refs">
             <span className="small">{tx('Referências de estilo (até 3)')}</span>
             <div className="alter-thumbs">{S.refs.map(r => <button key={r.src} className="alter-thumb on" onClick={() => setS({ refs: S.refs.filter(x => x !== r) })} title={tx('Tirar')}><img src={fetchable(r.src)} alt="" /><small>{r.label} ×</small></button>)}</div>
-            {S.refs.length < 3 && <input value={q} onChange={e => setQ(e.target.value)} placeholder={tx('Procurar outra carta…')} />}
-            {mine.length > 0 && <div className="alter-thumbs">{mine.map(x => <button key={x.n} className="alter-thumb" onClick={() => addRef({ src: img(x, 'art_crop'), label: x.n })}><img src={img(x, 'art_crop')} alt="" loading="lazy" /><small>{x.n}</small></button>)}</div>}
+            {S.refs.length < 3 && <RefSource data={data} deck={deck} onAdd={addRef} />}
             {!gpt && <label className="chk small"><input type="checkbox" checked={!!S.styleFirst} disabled={started && !!job.styleRef} onChange={e => setS({ styleFirst: e.target.checked })} /> {tx('Usar a 1.ª gerada como referência de estilo para as seguintes (mais consistentes)')}</label>}
           </div>
           {!gpt && <div className="row-btns">

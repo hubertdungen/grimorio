@@ -115,6 +115,32 @@ export async function finishOut(out, geo, { mode, aspect, box, card }) {
   return { blob: await toBlob(cv), w: cv.width, h: cv.height }
 }
 
+// as fontes das referências de estilo (janela de uma carta e lote): pesquisar, cartas deste deck (com a arte própria, se
+// tiver), alter arts já feitas (este e outros decks, e as geradas neste aparelho) e cartas de outros decks
+export function RefSource({ data, deck, skip = '', onAdd }) {
+  const [src, setSrc] = useState('pesquisa'), [others, setOthers] = useState(null), [od, setOd] = useState(''), [q, setQ] = useState('')
+  useEffect(() => { if ((src === 'outros' || src === 'alters') && !others) fetch('/api/decks').then(r => (r.ok ? r.json() : [])).then(l => setOthers(l.filter(x => x.id !== deck.id))).catch(() => setOthers([])) }, [src, others, deck.id])
+  const mine = useMemo(() => [...new Set([...alterHistory(), ...Object.values(deck.art || {}).filter(u => u.startsWith('arts/'))])].slice(0, 24), [deck.art])
+  const hits = useMemo(() => { const s = q.trim().toLowerCase(); return s.length < 2 || !data ? [] : data.cards.filter(x => x.n.toLowerCase().includes(s)).slice(0, 6) }, [q, data])
+  const thumb = (d, n) => { const own = d.art?.[n]; const x = data?.byName.get(n); return own ? own : x ? img(x, 'art_crop') : null }
+  const deckCards = useMemo(() => [...(deck.commanders || []), ...Object.keys(deck.main || {})].filter(n => n !== skip && !/^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(n)), [deck, skip])
+  const filt = l => { const s = q.trim().toLowerCase(); return s ? l.filter(n => n.toLowerCase().includes(s)) : l }
+  const alterAll = useMemo(() => [...new Set([...mine, ...(others || []).flatMap(d => Object.values(d.art || {}).filter(u => u.startsWith('arts/')))])], [mine, others])
+  const odDeck = (others || []).find(x => x.id === od)
+  const add = r => { onAdd(r, others || []); setQ('') }
+  return <>
+              <div className="seg alter-src">{[['pesquisa', tx('Pesquisar')], ['deck', tx('Deste deck')], ['alters', tx('Alter arts')], ['outros', tx('Outros decks')]].map(([k, l]) => <button key={k} className={src === k ? 'on' : ''} onClick={() => setSrc(k)}>{l}</button>)}</div>
+              {src !== 'alters' && <input value={q} onChange={e => setQ(e.target.value)} placeholder={src === 'pesquisa' ? tx('Procurar outra carta…') : tx('Filtrar pelo nome…')} />}
+              {src === 'deck' && <div className="alter-thumbs alter-scroll">{filt(deckCards).slice(0, 60).map(n => { const u = thumb(deck, n); return u && <button key={n} className="alter-thumb" title={n} onClick={() => add({ src: u, label: n })}><img src={fetchable(u)} alt={n} loading="lazy" /></button> })}</div>}
+              {src === 'alters' && (!others ? <p className="muted small">{tx('A carregar…')}</p> : alterAll.length ? <div className="alter-thumbs alter-scroll">{alterAll.map(u => <button key={u} className="alter-thumb" onClick={() => add({ src: u, label: tx('alter art') })}><img src={u} alt="" loading="lazy" /></button>)}</div> : <p className="muted small">{tx('Ainda não há alter arts.')}</p>)}
+              {src === 'outros' && (!others ? <p className="muted small">{tx('A carregar…')}</p> : <>
+                <select value={od} onChange={e => setOd(e.target.value)} aria-label={tx('Deck')}><option value="">{tx('Escolhe um deck…')}</option>{others.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                {odDeck && <div className="alter-thumbs alter-scroll">{filt([...(odDeck.commanders || []), ...Object.keys(odDeck.main || {})]).slice(0, 60).map(n => { const u = thumb(odDeck, n); return u && <button key={n} className={`alter-thumb${odDeck.art?.[n] ? ' own' : ''}`} title={n} onClick={() => add({ src: u, label: n })}><img src={fetchable(u)} alt={n} loading="lazy" /></button> })}</div>}
+              </>)}
+              {src === 'pesquisa' && hits.length > 0 && <div className="alter-thumbs">{hits.map(x => <button key={x.n} className="alter-thumb" onClick={() => add({ src: img(x, 'art_crop'), label: x.n })}><img src={img(x, 'art_crop')} alt="" loading="lazy" /><small>{x.n}</small></button>)}</div>}
+  </>
+}
+
 export default function AlterArt({ c, deck, data, act, onClose, initMode = 'frame' }) {
   useBackClose(true, onClose)
   const pid = deck.prints?.[c.n]?.id || null, own = deck.art?.[c.n] || null, cardSrc = img(c, 'png', false, pid)
@@ -123,7 +149,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const [custom, setCustom] = useState(''), [mode, setMode] = useState(initMode), [aspect, setAspect] = useState('card'), [orig, setOrig] = useState(false)
   const [frame, setFrame] = useState(''), [font, setFont] = useState('')  // modo «carta inteira»: estilo da moldura e da letra
   const [altName, setAltName] = useState(''), [autoAlt, setAutoAlt] = useState(false)  // nome alternativo (o original fica por baixo)
-  const [refs, setRefs] = useState([]), [q, setQ] = useState(''), [n, setN] = useState(2), [quality, setQuality] = useState('medium')
+  const [refs, setRefs] = useState([]), [n, setN] = useState(2), [quality, setQuality] = useState('medium')
   const [prov, setProv] = useState(() => lsGet('grimorio.alter.prov') || 'chatgpt'), [model, setModel] = useState('')
   const [results, setResults] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [note, setNote] = useState('')
   const [run, enlView, enlBusy] = useEnlarge()
@@ -153,23 +179,10 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const masked = mode === 'frame' && masks(prov)
   const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' ? altName : '', autoAlt: mode === 'card' && autoAlt, name: c.n })
   const per = costOf(P?.cost, quality, 1)
-  const mine = useMemo(() => [...new Set([...alterHistory(), ...Object.values(deck.art || {}).filter(u => u.startsWith('arts/'))])].slice(0, 24), [deck.art])
-  const hits = useMemo(() => {
-    const s = q.trim().toLowerCase()
-    return s.length < 2 || !data ? [] : data.cards.filter(x => x.n.toLowerCase().includes(s)).slice(0, 6)
-  }, [q, data])
-  // referências de estilo: cartas deste deck (com a arte própria, se tiver), alter arts (este e outros decks) e cartas de outros decks
-  const [src, setSrc] = useState('pesquisa'), [others, setOthers] = useState(null), [od, setOd] = useState('')
-  useEffect(() => { if ((src === 'outros' || src === 'alters') && !others) fetch('/api/decks').then(r => (r.ok ? r.json() : [])).then(l => setOthers(l.filter(x => x.id !== deck.id))).catch(() => setOthers([])) }, [src, others, deck.id])
-  const thumb = (d, n) => { const own = d.art?.[n]; const x = data?.byName.get(n); return own ? own : x ? img(x, 'art_crop') : null }
-  const deckCards = useMemo(() => [...(deck.commanders || []), ...Object.keys(deck.main || {})].filter(n => n !== c.n && !/^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(n)), [deck, c.n])
-  const filt = l => { const s = q.trim().toLowerCase(); return s ? l.filter(n => n.toLowerCase().includes(s)) : l }
-  const alterAll = useMemo(() => [...new Set([...mine, ...(others || []).flatMap(d => Object.values(d.art || {}).filter(u => u.startsWith('arts/')))])], [mine, others])
-  const odDeck = (others || []).find(x => x.id === od)
   // ao escolher como referência uma alter art feita aqui, oferece colar o estilo com que foi feita
   const [rec, setRec] = useState(null)
   const pasteRec = () => { if (rec.custom != null) setCustom(rec.custom); if (rec.frame != null) setFrame(rec.frame); if (rec.font != null) setFont(rec.font); if (rec.mode) setMode(rec.mode); setRec(null) }
-  const addRef = r => { if (refs.length < 3 && !refs.some(x => x.src === r.src)) setRefs([...refs, r]); setQ(''); const rc = recipeOf(r.src, [deck, ...(others || [])]); setRec(rc && Object.keys(rc).length ? rc : null) }
+  const addRef = (r, others = []) => { if (refs.length < 3 && !refs.some(x => x.src === r.src)) setRefs([...refs, r]); const rc = recipeOf(r.src, [deck, ...others]); setRec(rc && Object.keys(rc).length ? rc : null) }
 
   // resultado (do servidor ou trazido do ChatGPT) → a imagem final, já na moldura
   const withUrl = r => ({ ...r, url: URL.createObjectURL(r.blob), k: Math.random() })
@@ -256,17 +269,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
             {rec && <div className="alter-rec small"><span>{tx('Esta alter art foi feita com:')} {[rec.custom && `«${rec.custom}»`, rec.frame && `${tx('moldura')}: ${rec.frame}`, rec.font && `${tx('letra')}: ${rec.font}`].filter(Boolean).join(' · ')}</span>
               <span className="row-btns"><button className="primary" onClick={pasteRec}>⧉ {tx('Usar o mesmo estilo')}</button><button className="link small" onClick={() => setRec(null)}>{tx('Não')}</button></span></div>}
             <div className="alter-thumbs">{refs.map(r => <button key={r.src} className="alter-thumb on" onClick={() => setRefs(refs.filter(x => x !== r))} title={tx('Tirar')}><img src={fetchable(r.src)} alt="" /><small>{r.label} ×</small></button>)}</div>
-            {refs.length < 3 && <>
-              <div className="seg alter-src">{[['pesquisa', tx('Pesquisar')], ['deck', tx('Deste deck')], ['alters', tx('Alter arts')], ['outros', tx('Outros decks')]].map(([k, l]) => <button key={k} className={src === k ? 'on' : ''} onClick={() => setSrc(k)}>{l}</button>)}</div>
-              {src !== 'alters' && <input value={q} onChange={e => setQ(e.target.value)} placeholder={src === 'pesquisa' ? tx('Procurar outra carta…') : tx('Filtrar pelo nome…')} />}
-              {src === 'deck' && <div className="alter-thumbs alter-scroll">{filt(deckCards).slice(0, 60).map(n => { const u = thumb(deck, n); return u && <button key={n} className="alter-thumb" title={n} onClick={() => addRef({ src: u, label: n })}><img src={fetchable(u)} alt={n} loading="lazy" /></button> })}</div>}
-              {src === 'alters' && (!others ? <p className="muted small">{tx('A carregar…')}</p> : alterAll.length ? <div className="alter-thumbs alter-scroll">{alterAll.map(u => <button key={u} className="alter-thumb" onClick={() => addRef({ src: u, label: tx('alter art') })}><img src={u} alt="" loading="lazy" /></button>)}</div> : <p className="muted small">{tx('Ainda não há alter arts.')}</p>)}
-              {src === 'outros' && (!others ? <p className="muted small">{tx('A carregar…')}</p> : <>
-                <select value={od} onChange={e => setOd(e.target.value)} aria-label={tx('Deck')}><option value="">{tx('Escolhe um deck…')}</option>{others.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-                {odDeck && <div className="alter-thumbs alter-scroll">{filt([...(odDeck.commanders || []), ...Object.keys(odDeck.main || {})]).slice(0, 60).map(n => { const u = thumb(odDeck, n); return u && <button key={n} className={`alter-thumb${odDeck.art?.[n] ? ' own' : ''}`} title={n} onClick={() => addRef({ src: u, label: n })}><img src={fetchable(u)} alt={n} loading="lazy" /></button> })}</div>}
-              </>)}
-              {src === 'pesquisa' && hits.length > 0 && <div className="alter-thumbs">{hits.map(x => <button key={x.n} className="alter-thumb" onClick={() => addRef({ src: img(x, 'art_crop'), label: x.n })}><img src={img(x, 'art_crop')} alt="" loading="lazy" /><small>{x.n}</small></button>)}</div>}
-            </>}
+            {refs.length < 3 && <RefSource data={data} deck={deck} skip={c.n} onAdd={addRef} />}
           </div>
           <fieldset className="alter-opts"><legend className="small">{tx('Quem gera')}</legend>
             {['chatgpt', ...(cfg?.providers || []).map(p => p.id)].map(id => (
