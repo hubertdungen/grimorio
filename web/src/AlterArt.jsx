@@ -78,7 +78,7 @@ export async function copyText(t) {
 export const masks = prov => ['openai', 'local', 'mock'].includes(prov)
 // Uma carta → as imagens finais já compostas ({blob, w, h}), pelo servidor. O mesmo caminho para uma carta e para o lote.
 // mode 'frame': a carta (com máscara da caixa da arte para OpenAI/local) vai para editar; refs: srcs ou blobs de estilo.
-export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null }) {
+export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null }) {
   const cardSrc = img(c, 'png', false, pid)
   let image = null, mask = null, geo = null
   if (mode === 'edit' && own) image = await refURL(fetchable(own))  // ✏️ a imagem própria, tal como está, para corrigir
@@ -87,7 +87,7 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
     if (masks(prov)) ({ image, mask, geo } = prepareEdit(cd, box, prov === 'local' ? localKind : 'openai'))
     else { image = await refURL(cardSrc); geo = { W: cd.width, H: cd.height, rect: { x: 0, y: 0, w: cd.width, h: cd.height } } }
   }
-  const rs = await Promise.all([...(mode === 'card' || mode === 'fullart' ? [cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
+  const rs = await Promise.all([...(mode === 'card' || mode === 'fullart' ? [from ? fetchable(from) : cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
   // em segundo plano: o servidor arranca a geração e responde logo; pergunta-se de 2 em 2 s (a Cloudflare corta aos 100 s)
   const r = await fetch('/api/ia/image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: mode === 'art' && aspect === 'box' ? '1536x1024' : '1024x1536', async: true }) })
@@ -144,6 +144,10 @@ export function RefSource({ data, deck, skip = '', onAdd }) {
 export default function AlterArt({ c, deck, data, act, onClose, initMode = 'frame' }) {
   useBackClose(true, onClose)
   const pid = deck.prints?.[c.n]?.id || null, own = deck.art?.[c.n] || null, cardSrc = img(c, 'png', false, pid)
+  // as alter arts já feitas desta carta: na carta inteira e no ⚡ full-art uma delas pode ser o ponto de partida (em vez
+  // da carta original); nos outros modos entra como referência de estilo; e pode usar-se já, tal como está
+  const past = useMemo(() => [...new Set([...(own ? [own] : []), ...alterHistory(c.n)])], [own, c.n])
+  const [from, setFrom] = useState(null)
   const [pr, setPr] = useState(null), [cfg, setCfg] = useState(null)
   const [base, setBase] = useState(() => basePrompt(c, null)), edited = useRef(false)
   const [custom, setCustom] = useState(''), [mode, setMode] = useState(initMode), [aspect, setAspect] = useState('card'), [orig, setOrig] = useState(false)
@@ -177,7 +181,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const P = cfg?.providers?.find(p => p.id === prov)
   const ready = prov === 'chatgpt' || !!P?.hasKey
   const masked = mode === 'frame' && masks(prov)
-  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' ? altName : '', autoAlt: mode === 'card' && autoAlt, name: c.n })
+  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' ? altName : '', autoAlt: mode === 'card' && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart') })
   const per = costOf(P?.cost, quality, 1)
   // ao escolher como referência uma alter art feita aqui, oferece colar o estilo com que foi feita
   const [rec, setRec] = useState(null)
@@ -193,7 +197,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
     const words = neutral ? [...VOC.fr.values()].flatMap(f => f.alias) : []
     try {
       const j = await genCard({ c, pid: mode === 'frame' ? pidF : pid, box, mode, aspect, orig: neutral ? false : orig, prov, localKind: cfg?.local?.kind, own,
-        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard })
+        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard, from: mode === 'card' || mode === 'fullart' ? from : null })
       setResults(x => [...j.images.map(withUrl), ...x])
       setNote(`${j.model}${j.cost ? ` · ≈ US$ ${num(j.cost, 3)}` : ''}`)
     } catch (e) { setErr(e.message) } finally { setBusy('') }
@@ -212,7 +216,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   })
   const copy = async () => setNote(await copyText(prompt) ? tx('Pedido copiado.') : tx('Não consegui copiar: seleciona o pedido em baixo e copia à mão.'))
   const download = async () => {
-    const list = [...(mode === 'edit' && own ? [[fetchable(own), 'imagem-a-corrigir']] : mode === 'frame' || mode === 'card' || mode === 'fullart' ? [[cardSrc, 'carta']] : mode === 'art' && orig ? [[img(c, 'art_crop', false, pid), 'arte-original']] : []), ...refs.map((r, k) => [fetchable(r.src), `estilo-${k + 1}`])]
+    const list = [...(mode === 'edit' && own ? [[fetchable(own), 'imagem-a-corrigir']] : (mode === 'card' || mode === 'fullart') && from ? [[fetchable(from), 'alter-art-de-partida']] : mode === 'frame' || mode === 'card' || mode === 'fullart' ? [[cardSrc, 'carta']] : mode === 'art' && orig ? [[img(c, 'art_crop', false, pid), 'arte-original']] : []), ...refs.map((r, k) => [fetchable(r.src), `estilo-${k + 1}`])]
     for (const [u, name] of list) {
       try {
         const b = await (await fetch(u)).blob(), a = document.createElement('a')
@@ -235,11 +239,19 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
       <div className="modal alter" onClick={e => e.stopPropagation()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); bring(e.dataTransfer.files) }}>
         <button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button>
         <div className="alter-card">
-          <img src={mode === 'edit' && own ? fetchable(own) : cardSrc} alt={c.n} />
+          <img src={mode === 'edit' && own ? fetchable(own) : (mode === 'card' || mode === 'fullart') && from ? fetchable(from) : cardSrc} alt={c.n} />
           {pr && <small className="muted">{pr.set_name} · {tx('ilustração de {a}', { a: pr.artist || '?' })}</small>}
         </div>
         <div className="alter-form">
           <h3>✨ {tx('Criar alter art de {c}', { c: c.n })}</h3>
+          {mode !== 'edit' && past.length > 0 && <div className="alter-past">
+            <span className="small">{mode === 'card' || mode === 'fullart' ? tx('Partir de uma alter art já feita desta carta (em vez da original):') : tx('As alter arts desta carta (clica para juntar como referência de estilo):')}</span>
+            <div className="alter-thumbs">
+              {(mode === 'card' || mode === 'fullart') && <button className={`alter-thumb ${!from ? 'on' : ''}`} onClick={() => setFrom(null)} title={tx('A carta original')}><img src={img(c, 'small', false, pid)} alt="" /><small>{tx('Original')}</small></button>}
+              {past.map(u => <button key={u} className={`alter-thumb ${from === u && (mode === 'card' || mode === 'fullart') ? 'on' : ''}`} onClick={() => (mode === 'card' || mode === 'fullart' ? setFrom(from === u ? null : u) : addRef({ src: u, label: tx('alter art') }))}><img src={fetchable(u)} alt="" loading="lazy" />{u === own && <small>{tx('em uso')}</small>}</button>)}
+            </div>
+            {from && (mode === 'card' || mode === 'fullart') && from !== own && <button className="link small" onClick={() => { act.setArt(c.n, from); act.say(tx('Alter art de {c} posta em uso.', { c: c.n })); onClose() }}>{tx('Usar esta como está, sem gerar')}</button>}
+          </div>}
           <fieldset className="alter-opts"><legend className="small">{tx('Modo')}</legend>
             <label className="chk" title={fallback ? tx('A tua impressão não tem caixa de arte (extended art, showcase…): usa a moldura da edição normal da carta') : undefined}><input type="radio" checked={mode === 'frame'} disabled={!box} onChange={() => setMode('frame')} /> {tx('Nova arte na moldura original')}{fallback ? ` (${tx('moldura da edição normal')})` : ''}</label>
             <label className="chk"><input type="radio" checked={mode === 'art'} onChange={() => setMode('art')} /> {tx('Arte completa (só a ilustração)')}</label>

@@ -50,7 +50,7 @@ export function neutralPrompt(text, c, words = []) {
 // O pedido final: base + toque pessoal + instruções do modo e das imagens anexadas (pela ordem em que vão).
 // mode: 'frame' (arte nova na moldura) | 'art' (só a ilustração); masked: o fornecedor recebe máscara (OpenAI, local);
 // aspect: 'card' | 'box' (modo arte); refs: quantas referências de estilo; orig: a arte original vai como referência.
-export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '' }) {
+export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false }) {
   if (mode === 'edit') {  // ✏️ corrigir a imagem própria: só a correção pedida, o resto igual
     return [`Edit the attached image (a custom trading card illustration). Make ONLY this change: ${String(custom || '').trim()}.`,
       'Keep everything else exactly as it is: the composition, pose, character, style, colours, lighting, frame, title, all text and symbols. Return the whole image at the same aspect ratio.'].join('\n\n')
@@ -59,13 +59,13 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
   if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}`)
   const att = []
   if (mode === 'fullart') {  // ⚡ full-art: a «Carta inteira» já pedida como full-art; a carta original só inspira
-    att.push('the original card (inspiration for the subject and the exact wording only; do not copy its frame or layout)')
+    att.push(fromAlter ? 'an earlier custom version of this card (inspiration for the subject, the character details and the exact wording; do not copy its frame or layout)' : 'the original card (inspiration for the subject and the exact wording only; do not copy its frame or layout)')
     out.push(['Redesign the WHOLE trading card as a FULL-ART (borderless) version, portrait 2:3: a new illustration of the same subject that fills the entire card edge to edge, with no frame and no borders.',
       'The title bar, the mana cost, the type line, the rules text box and the power/toughness sit on top of the art as slim, semi-transparent overlays, like official full-art and borderless cards, so the art shows around and behind them.',
       'Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual positions.',
       `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`].join(' '))
   } else if (mode === 'card') {  // carta inteira: ilustração, moldura e letra novas; o texto da carta tem de ficar certo
-    att.push('the original card (reference for its exact wording and layout only)')
+    att.push(fromAlter ? 'an earlier custom version of this card (reference for the subject, the character details and its exact wording)' : 'the original card (reference for its exact wording and layout only)')
     out.push(['Redesign the WHOLE trading card: a new original illustration, a new frame and new lettering, portrait 2:3 card proportions.',
       ...(altName.trim() || autoAlt
         ? [`Give the card an alternate name like the Universes Beyond / Godzilla Series cards: the title line shows ${altName.trim() ? `"${altName.trim()}"` : 'a new, evocative alternate name you invent that fits the new art (2-4 words)'} in the usual title lettering, and directly below the title, in smaller letters, the original name "${name}".`,

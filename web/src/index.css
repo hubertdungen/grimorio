@@ -4791,3 +4791,4 @@ select.demote:hover { border-color: var(--gold); }
 .px-pick-zone { position: absolute; left: 6px; top: 6px; padding: 1px 6px; border-radius: 99px; background: #000c; color: #fff; font-size: 10.5px; }
 .px-dall { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; margin-bottom: 8px; border: 1px dashed var(--line); border-radius: 12px; }
 .ab-had { margin: 4px 0 8px; } .ab-hadtag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--gold); color: var(--gold2); }
+.alter-past { display: grid; gap: 4px; margin-bottom: 8px; }
