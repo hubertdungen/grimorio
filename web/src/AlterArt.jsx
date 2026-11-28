@@ -26,7 +26,7 @@ export const Dpi = ({ w, h }) => { const d = dpiOf(w); return <small className={
 
 // ⤢ ×2 / ×4 de um blob; devolve {blob, w, h}. Mostra o progresso (o motor descarrega-se só da primeira vez).
 // uma imagem gerada que se vê em grande com um clique (por cima de tudo); outro clique ou Esc fecha só o zoom
-export function ZoomImg({ src, alt = '' }) {
+export function ZoomImg({ src, alt = '', className = '', ...rest }) {
   const [on, setOn] = useState(false)
   useEffect(() => {
     if (!on) return
@@ -34,7 +34,7 @@ export function ZoomImg({ src, alt = '' }) {
     addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true)
   }, [on])
   return <>
-    <img src={src} alt={alt} className="zoomable" onClick={() => setOn(true)} title={tx('Ver em grande')} />
+    <img src={src} alt={alt} className={`zoomable ${className}`} onClick={() => setOn(true)} title={tx('Ver em grande')} {...rest} />
     {on && createPortal(<div className="zoomover alt-zoom" onClick={e => { e.stopPropagation(); setOn(false) }}><img src={src} alt={alt} /></div>, document.body)}
   </>
 }
@@ -171,7 +171,9 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const [base, setBase] = useState(() => basePrompt(c, null)), edited = useRef(false)
   const [custom, setCustom] = useState(''), [mode, setMode] = useState(initMode), [aspect, setAspect] = useState('card'), [orig, setOrig] = useState(false)
   const [frame, setFrame] = useState(''), [font, setFont] = useState('')  // modo «carta inteira»: estilo da moldura e da letra
-  const [altName, setAltName] = useState(''), [autoAlt, setAutoAlt] = useState(false)  // nome alternativo (o original fica por baixo)
+  const [refColors, setRefColors0] = useState(() => lsGet('grimorio.alter.refColors') === '1')  // copiar também as cores das referências
+  const setRefColors = v => { setRefColors0(v); lsSet('grimorio.alter.refColors', v ? '1' : '') }
+  const [altName, setAltName] = useState(''), [autoAlt, setAutoAlt] = useState(false), [altOrig, setAltOrig] = useState(true)  // nome alternativo (o original fica por baixo)
   const [refs, setRefs] = useState([]), [n, setN] = useState(2), [quality, setQuality] = useState('medium')
   const [prov, setProv] = useState(() => lsGet('grimorio.alter.prov') || 'chatgpt'), [model, setModel] = useState('')
   const [results, setResults] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [note, setNote] = useState('')
@@ -201,7 +203,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const P = cfg?.providers?.find(p => p.id === prov)
   const ready = prov === 'chatgpt' || !!P?.hasKey
   const masked = mode === 'frame' && masks(prov)
-  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' || mode === 'fullart' ? altName : '', autoAlt: (mode === 'card' || mode === 'fullart') && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart') })
+  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' || mode === 'fullart' ? altName : '', autoAlt: (mode === 'card' || mode === 'fullart') && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart'), refColors, altKeepOrig: altOrig })
   const per = costOf(P?.cost, quality, 1)
   // ao escolher como referência uma alter art feita aqui, oferece colar o estilo com que foi feita
   const [rec, setRec] = useState(null)
@@ -312,7 +314,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
       <div className="modal alter" onClick={e => e.stopPropagation()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); bring(e.dataTransfer.files) }}>
         <button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button>
         <div className="alter-card">
-          <img src={mode === 'edit' && own ? fetchable(own) : (mode === 'card' || mode === 'fullart') && from ? fetchable(from) : cardSrc} alt={c.n} />
+          <ZoomImg src={mode === 'edit' && own ? fetchable(own) : (mode === 'card' || mode === 'fullart') && from ? fetchable(from) : img(c, 'large', false, pid)} alt={c.n} />
           {pr && <small className="muted">{pr.set_name} · {tx('ilustração de {a}', { a: pr.artist || '?' })}</small>}
         </div>
         <div className="alter-form">
@@ -336,11 +338,13 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
               <label><span className="small">{tx('Estilo da letra')}</span><input value={font} onChange={e => setFont(e.target.value)} placeholder={tx('ex.: caligrafia medieval, letras gravadas em pedra…')} /></label>
               <label><span className="small">{tx('Nome alternativo (opcional)')}</span><input value={altName} onChange={e => { setAltName(e.target.value); if (e.target.value) setAutoAlt(false) }} placeholder={tx('ex.: Megatron, Godzilla… o nome original fica por baixo')} /></label>
               {!altName.trim() && <label className="chk small"><input type="checkbox" checked={autoAlt} onChange={e => setAutoAlt(e.target.checked)} /> ✨ {tx('A IA inventa um nome alternativo')}</label>}
+              {(altName.trim() || autoAlt) && <label className="chk small"><input type="checkbox" checked={altOrig} onChange={e => setAltOrig(e.target.checked)} /> {tx('Nome original por baixo, pequeno')}</label>}
               <p className="muted small">{tx('A IA redesenha a carta toda: o texto pode sair com erros, confere antes de usar.')}</p>
             </div>}
             {mode === 'fullart' && <div className="alter-card-st">
               <label><span className="small">{tx('Nome alternativo (opcional)')}</span><input value={altName} onChange={e => { setAltName(e.target.value); if (e.target.value) setAutoAlt(false) }} placeholder={tx('ex.: Megatron, Godzilla… o nome original fica por baixo')} /></label>
               {!altName.trim() && <label className="chk small"><input type="checkbox" checked={autoAlt} onChange={e => setAutoAlt(e.target.checked)} /> ✨ {tx('A IA inventa um nome alternativo')}</label>}
+              {(altName.trim() || autoAlt) && <label className="chk small"><input type="checkbox" checked={altOrig} onChange={e => setAltOrig(e.target.checked)} /> {tx('Nome original por baixo, pequeno')}</label>}
             </div>}
             {!box && <small className="muted">{tx('Esta moldura não tem caixa da arte conhecida (sem margem, arte completa, showcase, planeswalker…): fica a arte completa.')}</small>}
             {mode === 'art' && <div className="row-btns">
@@ -358,6 +362,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
             {rec && <div className="alter-rec small"><span>{tx('Esta alter art foi feita com:')} {[rec.custom && `«${rec.custom}»`, rec.frame && `${tx('moldura')}: ${rec.frame}`, rec.font && `${tx('letra')}: ${rec.font}`].filter(Boolean).join(' · ')}</span>
               <span className="row-btns"><button className="primary" onClick={pasteRec}>⧉ {tx('Usar o mesmo estilo')}</button><button className="link small" onClick={() => setRec(null)}>{tx('Não')}</button></span></div>}
             <div className="alter-thumbs">{refs.map(r => <button key={r.src} className="alter-thumb on" onClick={() => setRefs(refs.filter(x => x !== r))} title={tx('Tirar')}><img src={fetchable(r.src)} alt="" /><small>{r.label} ×</small></button>)}</div>
+            {refs.length > 0 && <label className="chk small" title={tx('Desligado, a IA usa as referências só para o estilo e pinta a carta com as cores dela (uma referência vermelha deixava tudo avermelhado)')}><input type="checkbox" checked={refColors} onChange={e => setRefColors(e.target.checked)} /> {tx('Copiar também as cores das referências')}</label>}
             {refs.length < 3 && <RefSource data={data} deck={deck} skip={c.n} onAdd={addRef} />}
           </div>
           <fieldset className="alter-opts"><legend className="small">{tx('Quem gera')}</legend>

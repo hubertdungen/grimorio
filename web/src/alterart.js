@@ -52,7 +52,14 @@ export function neutralPrompt(text, c, words = []) {
 // aspect: 'card' | 'box' (modo arte); refs: quantas referências de estilo; orig: a arte original vai como referência.
 // as cartas inteiras saíam com o título e a mana colados à borda de cima (corte na impressão): margem de segurança
 const SAFE = 'Leave a safe margin like a real printed card: the title bar, the mana cost, the type line, the text box and every symbol stay well inside the image, at least 5% of the height away from the top and bottom edges (the top edge above all: the title bar must not touch it) and 5% of the width from the sides; nothing important touches or is cut by the edges.'
-export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false }) {
+// nome alternativo (Universes Beyond): a IA esquecia muitas vezes o nome original por baixo, por isso é um requisito explícito
+const altLine = (altName, name, keepOrig) => {
+  const nm = altName.trim() ? `"${altName.trim()}"` : 'a new, evocative alternate name you invent that fits the new art (2-4 words)'
+  return keepOrig
+    ? `Give the card an alternate name like the Universes Beyond / Godzilla Series cards. REQUIRED, two lines of title text: line 1 is ${nm} in the usual title lettering; line 2, directly beneath it, is the original card name "${name}" in small, plain, minimalist letters (about half the size). Both lines must be present and spelled exactly.`
+    : `Give the card an alternate name: the title shows only ${nm} in the usual title lettering, replacing the original name.`
+}
+export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false, refColors = false, altKeepOrig = true }) {
   if (mode === 'edit') {  // ✏️ corrigir a imagem própria: só a correção pedida, o resto igual
     return [`Edit the attached image (a custom trading card illustration). Make ONLY this change: ${String(custom || '').trim()}.`,
       'Keep everything else exactly as it is: the composition, pose, character, style, colours, lighting, frame, title, all text and symbols. Return the whole image at the same aspect ratio.'].join('\n\n')
@@ -65,7 +72,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
     out.push(['Redesign the WHOLE trading card as a FULL-ART (borderless) version, portrait 2:3: a new illustration of the same subject that fills the entire card edge to edge, with no frame and no borders.',
       'The title bar, the mana cost, the type line, the rules text box and the power/toughness sit on top of the art as slim, semi-transparent overlays, like official full-art and borderless cards, so the art shows around and behind them.',
       ...(altName.trim() || autoAlt
-        ? [`Give the card an alternate name like the Universes Beyond / Godzilla Series cards: the title shows ${altName.trim() ? `"${altName.trim()}"` : 'a new, evocative alternate name you invent that fits the new art (2-4 words)'}, and directly below it, in smaller letters, the original name "${name}".`,
+        ? [altLine(altName, name, altKeepOrig),
           'Keep every other word exactly as on the original card and spell it correctly: the mana cost, the type line, the rules text and the power/toughness, in the usual positions.']
         : ['Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual positions.']),
       `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`, SAFE].join(' '))
@@ -73,7 +80,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
     att.push(fromAlter ? 'an earlier custom version of this card (reference for the subject, the character details and its exact wording)' : 'the original card (reference for its exact wording and layout only)')
     out.push(['Redesign the WHOLE trading card: a new original illustration, a new frame and new lettering, portrait 2:3 card proportions.',
       ...(altName.trim() || autoAlt
-        ? [`Give the card an alternate name like the Universes Beyond / Godzilla Series cards: the title line shows ${altName.trim() ? `"${altName.trim()}"` : 'a new, evocative alternate name you invent that fits the new art (2-4 words)'} in the usual title lettering, and directly below the title, in smaller letters, the original name "${name}".`,
+        ? [altLine(altName, name, altKeepOrig),
           'Keep every other word exactly as on the original card and spell it correctly: the mana cost, the type line, the rules text and the power/toughness, in the usual card positions.']
         : ['Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual card positions.']),
       `Frame style: ${frame.trim() || 'a fresh, ornate fantasy frame that fits the art'}.`, `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`, 'The whole frame is visible on all four sides.', SAFE].join(' '))
@@ -86,7 +93,9 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
     if (orig) att.push('the original card art (a reference for the subject only: make a new, original composition, do not copy it)')
     out.push(`Create only the illustration, ${aspect === 'box' ? 'landscape, about 4:3' : 'portrait 2:3, filling the whole image'}: no card frame, no border, no text, no letters, no logos, no watermark, no signature.`)
   }
-  for (let k = 0; k < refs; k++) att.push('a style reference (use it only for style, palette and mood; do not copy its subject, composition or any text)')
+  // as cores da referência passavam para todas as cartas (uma vermelha deixava tudo avermelhado): por omissão só o estilo
+  const refUse = refColors ? 'use it only for style, palette and mood' : "use it only for the art style (rendering, brushwork, lighting technique, level of detail); do NOT take its colours: keep this card's own colour palette"
+  for (let k = 0; k < refs; k++) att.push(`a style reference (${refUse}; do not copy its subject, composition or any text)`)
   if (att.length > 1 || (att.length === 1 && mode !== 'frame')) out.push(`Attached images, in order: ${att.map((a, k) => `${k + 1}) ${a}`).join('; ')}.`)
   out.push('It must be an original work.')
   return out.join('\n\n')
