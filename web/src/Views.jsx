@@ -2243,17 +2243,19 @@ const ZONE_T = { main: tx('Mover para o deck'), side: tx('Mover para o sideboard
 export const BadCards = createContext(null)
 export const badProps = (bad, n) => (bad?.has(n) ? { 'data-bad': '', title: bad.get(n) } : {})
 
-export function DeckGrid({ data, deck, fmt, act, ctx }) {
+export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
   const bad = useContext(BadCards)
+  // 🔎 procurar no deck: nome, tipo ou texto; esconde o resto (e as secções vazias)
+  const [q, setQ] = useState(''), qq = q.trim().toLowerCase()
+  const hit = c => !qq || [c.n, c.t, c.o].some(x => (x || '').toLowerCase().includes(qq))
   const [bySec, setBySec] = useState(false), ds = useDeckSel()
   const fold = useFolded()
   const secOf = new Map()
   if (bySec) for (const g of deck.groups || []) for (const n of g.cartas) if (!secOf.has(n)) secOf.set(n, g.nome)
-  const zones = [['main', deck.main], ['side', deck.side]]
   const groups = {}
   for (const [n, q] of Object.entries(deck.main)) {
     const c = data.byName.get(n)
-    if (!c) continue
+    if (!c || !hit(c)) continue
     const g = bySec ? `ia:${secOf.get(n) || 'Outras'}` : c.mt  // as mesmas chaves da lista (App.jsx), para abrir/fechar em conjunto
     ;(groups[g] ||= []).push([c, q])
   }
@@ -2286,12 +2288,17 @@ export function DeckGrid({ data, deck, fmt, act, ctx }) {
       </div>
     </div>
   )
-  const cmd = deck.commanders.map(n => data.byName.get(n)).filter(Boolean)
+  const cmdAll = deck.commanders.map(n => data.byName.get(n)).filter(Boolean), cmd = cmdAll.filter(hit)
   const sum = z => Object.values(z).reduce((s, q) => s + q, 0)
-  if (!sum(deck.main) && !cmd.length && !sum(deck.maybe || {})) return <Empty>{tx('O deck está vazio. Procura cartas, usa as sugestões ou o «Completar deck».')}</Empty>
+  const zoneCards = z => Object.keys(z || {}).map(n => data.byName.get(n)).filter(c => c && hit(c))
+  const sideC = zoneCards(deck.side), maybeC = zoneCards(deck.maybe)
+  const found = qq ? cmd.length + order.reduce((s, g) => s + groups[g].length, 0) + sideC.length + maybeC.length : 0
+  if (!sum(deck.main) && !cmdAll.length && !sum(deck.maybe || {})) return <Empty>{tx('O deck está vazio. Procura cartas, usa as sugestões ou o «Completar deck».')}</Empty>
   return (
     <div className="dk-grid">
       <div className="cat-tools">
+      {lead}
+      <span className="dg-search"><input type="search" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ('') }} placeholder={`🔎 ${tx('Procurar no deck…')}`} aria-label={tx('Procurar no deck')} title={tx('Nome, tipo ou texto (ex.: «draw», «Goblin»); Esc limpa')} />{qq && <small className="muted">{tx('{n} carta|{n} cartas', { n: found })}</small>}</span>
       {deck.groups?.length > 0 && (
         <div className="seg viewby"><button className={!bySec ? 'on' : ''} onClick={() => setBySec(false)}><span>{tx('Por tipo')}</span></button><button className={bySec ? 'on' : ''} onClick={() => setBySec(true)}><span>{tx('Por secções (IA)')}</span></button><button className="link small viewby-x" onClick={() => { setBySec(false); act.clearGroups?.() }} title={tx('Apagar as secções da IA deste deck')}>✕ {tx('remover secções')}</button></div>
       )}
@@ -2313,17 +2320,18 @@ export function DeckGrid({ data, deck, fmt, act, ctx }) {
           {!fold.shut(g) && <div className="dg-row">{groups[g].sort((a, b) => a[0].cmc - b[0].cmc || a[0].n.localeCompare(b[0].n)).map(([c, q]) => tile({ c, q, zone: 'main' }))}</div>}
         </section>
       ))}
-      <section className="dg-basics"><h4>{tx('Terrenos básicos')}</h4><BasicBar {...{ data, deck, ctx, act }} /></section>
-      {sum(zones[1][1]) > 0 && (
+      {!qq && <section className="dg-basics"><h4>{tx('Terrenos básicos')}</h4><BasicBar {...{ data, deck, ctx, act }} /></section>}
+      {sideC.length > 0 && (
         <section className="cat">{zoneHead('side', 'Sideboard', deck.side)}{!fold.shut('side') && <div className="dg-row">
-          {Object.keys(deck.side).map(n => data.byName.get(n)).filter(Boolean).map(c => tile({ c, q: deck.side[c.n], zone: 'side' }))}
+          {sideC.map(c => tile({ c, q: deck.side[c.n], zone: 'side' }))}
         </div>}</section>
       )}
-      {sum(deck.maybe || {}) > 0 && (
+      {maybeC.length > 0 && (
         <section className="cat maybe">{zoneHead('maybe', 'Maybeboard', deck.maybe, <small className="cat-note">{tx('fora do deck, das estatísticas e dos testes')}</small>)}{!fold.shut('maybe') && <div className="dg-row">
-          {Object.keys(deck.maybe).map(n => data.byName.get(n)).filter(Boolean).map(c => tile({ c, q: deck.maybe[c.n], zone: 'maybe' }))}
+          {maybeC.map(c => tile({ c, q: deck.maybe[c.n], zone: 'maybe' }))}
         </div>}</section>
       )}
+      {qq && !found && <p className="muted">{tx('Nenhuma carta do deck tem «{q}».', { q: q.trim() })}</p>}
     </div>
   )
 }
