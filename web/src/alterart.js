@@ -66,7 +66,9 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
       'The card sits between plain black padding bars at the top and the bottom: keep the card exactly where it is and at the same size (the title bar must stay fully inside it, not cut), and leave the bars plain black.'].join('\n\n')
   }
   const out = [String(base || '').trim()]
-  if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}`)
+  // a direção do utilizador manda: «homem» numa carta de uma personagem feminina saía sempre mulher (a arte original
+  // anexada e o nome pesavam mais); quando muda quem aparece, segue-se o utilizador e ignora-se a original nisso
+  if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}\nThis direction has priority over everything else, including the attached original card art and the card's name: if it changes who or what is depicted (gender, age, species, ethnicity, era, outfit), follow it and ignore the original art on that point.`)
   const att = []
   if (mode === 'fullart') {  // ⚡ full-art: a «Carta inteira» já pedida como full-art; a carta original só inspira
     att.push(fromAlter ? 'an earlier custom version of this card (inspiration for the subject, the character details and the exact wording; do not copy its frame or layout)' : 'the original card (inspiration for the subject and the exact wording only; do not copy its frame or layout)')
