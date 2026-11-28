@@ -4804,3 +4804,6 @@ select.demote:hover { border-color: var(--gold); }
 .alter-saved-list figcaption { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .px-star.on { border-color: var(--gold); color: var(--gold2); }
 .ab-alt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .ab-alt input:not([type=checkbox]) { flex: 1; min-width: 160px; }
+/* na caixa dos modos (fila flexível): os estilos, o ✦ nome alternativo e as notas ocupam a linha toda */
+.alter-opts > .alter-card-st, .alter-opts > .ab-full, .alter-opts > small { flex-basis: 100%; }
+.alter-opts > .alter-card-st { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-left: 0; }

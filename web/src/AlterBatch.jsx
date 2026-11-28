@@ -246,9 +246,9 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
             </div>}
             {(S.mode === 'card' || S.mode === 'fullart') && (() => {
               const open = job.items.filter(x => !['used', 'skip'].includes(x.status)), on = open.filter(x => x.alt).length
-              return <><label className="chk" title={tx('Como as cartas Universes Beyond: um nome novo em cima e o original por baixo. Em cada carta podes ligar ou desligar e escrever o nome; vazio, a IA inventa.')}>
+              return <><label className="chk ab-full" title={tx('Como as cartas Universes Beyond: um nome novo em cima e o original por baixo. Em cada carta podes ligar ou desligar e escrever o nome; vazio, a IA inventa.')}>
                 <input type="checkbox" checked={open.length > 0 && on === open.length} ref={el => { if (el) el.indeterminate = on > 0 && on < open.length }} onChange={e => dispatch({ t: 'altAll', on: e.target.checked })} /> ✦ {tx('Nome alternativo em todas (a IA inventa, ou escreves em cada carta)')}</label>
-                {on > 0 && <label className="chk small"><input type="checkbox" checked={S.altOrig !== false} onChange={e => setS({ altOrig: e.target.checked })} /> {tx('Nome original por baixo, pequeno')}</label>}</>
+                {on > 0 && <label className="chk small ab-full"><input type="checkbox" checked={S.altOrig !== false} onChange={e => setS({ altOrig: e.target.checked })} /> {tx('Nome original por baixo, pequeno')}</label>}</>
             })()}
             {S.mode === 'frame' && <small className="muted">{tx('As cartas sem caixa da arte conhecida (sem margem, showcase, planeswalker…) ficam em arte completa.')}</small>}
           </fieldset>
