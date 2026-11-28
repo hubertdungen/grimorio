@@ -4828,3 +4828,6 @@ select.demote:hover { border-color: var(--gold); }
 @media (prefers-reduced-transparency: reduce) { .deck-tab.hero::before { opacity: .3; } }
 .ab-thumbs { display: grid; gap: 4px; align-content: start; justify-items: center; } .ab-thumbs small { font-size: 10.5px; }
 .ab-it.st-skip:not(:has(.ab-res)) .ab-orig { opacity: .4; filter: grayscale(.8); }
+/* imagem própria (carta inteira, com moldura): ampliada e centrada na caixa da ilustração (~8–92% × 11–55% da carta) */
+.deck-tab.hero.own::before { background-size: auto, 119% auto; background-position: 0 0, center 28%; }
+.hero-src { padding: 4px 8px; }

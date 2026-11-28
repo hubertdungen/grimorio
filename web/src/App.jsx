@@ -84,11 +84,14 @@ const UndoBtns = ({ act, hist }) => (
     <button onClick={act.redo} disabled={!hist[1]} title={isTouch() ? undefined : tx('Refazer (Ctrl+Shift+Z)')}>↷ {tx('Refazer')}</button>
   </span>
 )
-// fundo do topo do deck: a ilustração do comandante (ou da capa), só a arte sem moldura (art_crop da edição escolhida;
-// a imagem própria traz a moldura, por isso não), desvanecida da direita para baixo-esquerda (index.css .deck-tab.hero)
-const heroProps = (data, deck) => {
+// fundo do topo do deck: a ilustração do comandante (ou da capa), desvanecida da direita para baixo-esquerda (index.css
+// .deck-tab.hero). Por omissão a arte escolhida (a imagem própria/alter art, ampliada na caixa da ilustração para a
+// moldura quase não se ver); src 'edicao': o art_crop da edição (só a ilustração, sem moldura)
+const heroProps = (data, deck, src) => {
   const c = data && deck ? data.byName.get(deck.commanders?.[0] || deck.cover || '') : null
-  return c ? { className: 'view deck-tab hero', style: { '--hero': `url("${img(c, 'art_crop', false, deck.prints?.[c.n]?.id || null)}")` } } : { className: 'view deck-tab' }
+  if (!c) return { className: 'view deck-tab' }
+  const own = src !== 'edicao' && deck.art?.[c.n], u = own ? (own.startsWith('arts/') ? `/${own}` : own) : img(c, 'art_crop', false, deck.prints?.[c.n]?.id || null)
+  return { className: `view deck-tab hero${own ? ' own' : ''}`, style: { '--hero': `url("${u}")` } }
 }
 const GROUP_L = { Outras: tx('Outras'), Desconhecidas: tx('Desconhecidas') }
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem storage */ } } }
@@ -311,6 +314,8 @@ export default function App() {
   }, [])
   const [deckView, setDeckViewRaw] = useState(() => store.get('grimorio.deckView') || 'grelha')
   const setDeckView = v => { setDeckViewRaw(v); store.set('grimorio.deckView', v) }
+  const [heroSrc, setHeroSrcRaw] = useState(() => store.get('grimorio.hero') || 'escolhida')  // fundo do topo: arte escolhida ou da edição
+  const setHeroSrc = v => { setHeroSrcRaw(v); store.set('grimorio.hero', v) }
   const dirty = useRef(false)
   const draft = useRef(0)  // muda sempre que outro deck entra (abrir, novo, assistente): a gravação em curso não toca no que veio depois
   // perfis (edições sem login) e Definições (#definicoes: o ⚙ do cabeçalho, a página inicial e o Laboratório abrem-nas)
@@ -730,10 +735,11 @@ export default function App() {
           {tab === 'draft' && <DraftView {...{ data, setDeck, act }} />}
           {tab === 'analise' && <AnalysisView {...{ data, deck, fmt, ctx, act, issues }} />}
           {tab === 'deck' && (
-            <div {...heroProps(data, deck)}>
+            <div {...heroProps(data, deck, heroSrc)}>
               <div className="deck-top">
               <label className="dt-name"><span aria-hidden="true">✎</span><input className="deck-name" value={deck.name} onChange={e => setDeck(d => ({ ...d, name: e.target.value }))} aria-label={tx('Nome do deck')} placeholder={tx('Nome do deck')} enterKeyHint="done" onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }} /></label>
               <button className="ep-btn" onClick={() => setShowEpic(true)} title={tx('Epificar nomes: sugestões de nomes épicos para este deck')} aria-label={tx('Epificar nomes')}>✨</button>
+              {(deck.commanders?.[0] || deck.cover) && deck.art?.[deck.commanders?.[0] || deck.cover] && <button className="hero-src small" onClick={() => setHeroSrc(heroSrc === 'edicao' ? 'escolhida' : 'edicao')} title={heroSrc === 'edicao' ? tx('Fundo: a arte da edição. Clica para usar a arte escolhida (a tua imagem)') : tx('Fundo: a arte escolhida (a tua imagem). Clica para usar a arte da edição, sem moldura')} aria-label={tx('Arte do fundo')}>🖼</button>}
               <div className="seg viewby"><button className={deckView === 'grelha' ? 'on' : ''} onClick={() => setDeckView('grelha')}><i>▦</i><span>{tx('Grelha')}</span></button><button className={deckView === 'lista' ? 'on' : ''} onClick={() => setDeckView('lista')}><i>☰</i><span>{tx('Lista')}</span></button></div>
               </div>
               <ColorStrip data={data} deck={deck} className="cs-top" />
