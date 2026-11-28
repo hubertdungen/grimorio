@@ -4821,7 +4821,8 @@ select.demote:hover { border-color: var(--gold); }
 .deck-tab.hero { position: relative; isolation: isolate; }
 .deck-tab.hero::before { content: ''; position: absolute; z-index: -1; top: -10px; right: -6px; width: min(820px, 100%); height: 320px; pointer-events: none;
   background: linear-gradient(90deg, var(--bg) 0%, transparent 35%), var(--hero) center 28% / cover no-repeat; opacity: .5; border-top-right-radius: 18px;
-  -webkit-mask-image: linear-gradient(215deg, #000 0%, rgba(0, 0, 0, .75) 28%, rgba(0, 0, 0, .25) 55%, transparent 80%); mask-image: linear-gradient(215deg, #000 0%, rgba(0, 0, 0, .75) 28%, rgba(0, 0, 0, .25) 55%, transparent 80%); }
+  --m1: linear-gradient(215deg, #000 0%, rgba(0, 0, 0, .75) 28%, rgba(0, 0, 0, .25) 55%, transparent 80%); --m2: linear-gradient(to bottom, #000 45%, transparent 100%);
+  -webkit-mask-image: var(--m1), var(--m2); -webkit-mask-composite: source-in; mask-image: var(--m1), var(--m2); mask-composite: intersect; }
 .deck-tab.hero .deck-top .deck-name { background: color-mix(in srgb, var(--bg2) 70%, transparent); backdrop-filter: blur(6px); }
 .deck-tab.hero .cat-tools > button, .deck-tab.hero .undo-btns button, .deck-tab.hero .dg-search input { backdrop-filter: blur(6px); }
 @media (prefers-reduced-transparency: reduce) { .deck-tab.hero::before { opacity: .3; } }
