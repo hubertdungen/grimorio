@@ -22,7 +22,33 @@ const COLORS = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }
 const one = s => String(s || '').replace(/\s*\n+\s*/g, ' ').trim()
 
 // O pedido base, editável no diálogo: tudo o que a carta diz, sem o nome do artista (nada de «no estilo de» automático).
+// cartas com várias partes (Scryfall layout + card_faces): divididas (Wear // Tear), aftermath, flip (Kamigawa) e aventura
+// redesenham-se com as partes todas, cada uma com o seu nome/custo/tipo/texto; as de duas faces (transform, MDFC) só a frente
+const MULTI = new Set(['split', 'aftermath', 'flip', 'adventure'])
+const FRONT = new Set(['transform', 'modal_dfc', 'reversible_card', 'meld'])
+export const layoutOf = pr => (pr?.card_faces?.length > 1 && MULTI.has(pr.layout) ? pr.layout : '')
+const facePart = f => [f.mana_cost && `mana cost ${f.mana_cost}`, f.type_line, f.oracle_text && `rules text: ${one(f.oracle_text)}`, (f.power || f.loyalty) && `${f.power ? `power/toughness ${f.power}/${f.toughness}` : `loyalty ${f.loyalty}`}`].filter(Boolean).join('; ')
+const faceCols = f => [...new Set((String(f.mana_cost || '').match(/[WUBRG]/g) || []).map(k => COLORS[k]))]
+
 export function basePrompt(c, pr) {
+  const lay = layoutOf(pr)
+  if (lay) {  // as partes uma a uma; as linhas iguais em todas (o lembrete do Fuse) uma vez só
+    const fs = pr.card_faces, lines = fs.map(f => String(f.oracle_text || '').split('\n').map(x => x.trim()).filter(Boolean))
+    const shared = lines[0].filter(l => lines.every(ls => ls.includes(l)))
+    const parts = fs.map((f, i) => {
+      const own = lines[i].filter(l => !shared.includes(l)).join(' '), cols = faceCols(f)
+      return `Part ${i + 1} "${f.name}": ${facePart({ ...f, oracle_text: own })}${cols.length ? ` (palette leaning ${cols.join(' and ')})` : ''}.`
+    })
+    const kind = { split: 'a SPLIT card (two half-cards side by side, the whole card turned sideways)', aftermath: 'an AFTERMATH card (the first spell on the top half, upright; the second spell on the bottom half, turned sideways)', flip: 'a FLIP card (one illustration in the middle; the first side\'s name, mana cost, type and text at the top, upright; the flipped side\'s name, type, text and power/toughness at the bottom, printed upside down)', adventure: 'an ADVENTURE card (the main card\'s frame, with the Adventure spell — its own name, mana cost, type and text — in a small panel on the left half of the text box)' }[lay]
+    return [`Original illustration${lay === 'split' || lay === 'aftermath' ? 's' : ''} for a fantasy trading card named "${c.n}". It is ${kind}.`, ...parts,
+      shared.length ? `Shared text, written only once: ${shared.join(' ')}` : '', pr?.set_name ? `Set: ${pr.set_name}.` : '',
+      `Show what each part is about as a detailed, dramatic painted fantasy scene${lay === 'split' || lay === 'aftermath' ? ' (one illustration per half)' : ''}, with clear lighting.`].filter(Boolean).join('\n')
+  }
+  if (FRONT.has(pr?.layout) && pr?.card_faces?.length > 1) {  // duas faces: só a da frente
+    const f = pr.card_faces[0], cols = faceCols(f).length ? faceCols(f) : [...(c.co || '')].map(k => COLORS[k]).filter(Boolean), flavor = one(f.flavor_text)
+    return [`Original illustration for the FRONT face of a double-faced fantasy trading card; this face is named "${f.name}".`, `${facePart(f)}.${flavor ? ` Flavor text: "${flavor}"` : ''}${pr.set_name ? ` Set: ${pr.set_name}.` : ''}`,
+      `Show what this face is about as a detailed, dramatic painted fantasy scene with a strong focal point and clear lighting${cols.length ? `, with a palette that leans ${cols.join(' and ')}` : ''}.`].join('\n')
+  }
   const faces = pr?.card_faces?.[0]
   const flavor = one(pr?.flavor_text || faces?.flavor_text)
   const cols = [...(c.co || '')].map(k => COLORS[k]).filter(Boolean)
@@ -53,13 +79,17 @@ export function neutralPrompt(text, c, words = []) {
 // as cartas inteiras saíam com o título e a mana colados à borda de cima (corte na impressão): margem de segurança
 const SAFE = 'Leave a safe margin like a real printed card: the title bar, the mana cost, the type line, the text box and every symbol stay well inside the image, at least 5% of the height away from the top and bottom edges (the top edge above all: the title bar must not touch it) and 5% of the width from the sides; nothing important touches or is cut by the edges.'
 // nome alternativo (Universes Beyond): a IA esquecia muitas vezes o nome original por baixo, por isso é um requisito explícito
-const altLine = (altName, name, keepOrig) => {
+const altLine = (altName, name, keepOrig, multi = false) => {
+  if (multi) {
+    const nm = altName.trim() ? `inspired by "${altName.trim()}"` : 'that fits its new art (2-4 words)'
+    return `Give EACH part of the card its own alternate name like the Universes Beyond cards, a new evocative name ${nm}, in that part's title position${keepOrig ? ", with that part's original name directly beneath it in small, plain, minimalist letters (REQUIRED, spelled exactly)" : ', replacing its original name'}.`
+  }
   const nm = altName.trim() ? `"${altName.trim()}"` : 'a new, evocative alternate name you invent that fits the new art (2-4 words)'
   return keepOrig
     ? `Give the card an alternate name like the Universes Beyond / Godzilla Series cards. REQUIRED, two lines of title text: line 1 is ${nm} in the usual title lettering; line 2, directly beneath it, is the original card name "${name}" in small, plain, minimalist letters (about half the size). Both lines must be present and spelled exactly.`
     : `Give the card an alternate name: the title shows only ${nm} in the usual title lettering, replacing the original name.`
 }
-export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false, refColors = false, altKeepOrig = true, noCard = false }) {
+export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false, refColors = false, altKeepOrig = true, noCard = false, layout = '' }) {
   if (mode === 'edit') {  // ✏️ corrigir a imagem própria: só a correção pedida, o resto igual
     return [`Edit the attached image (a custom trading card illustration). Make ONLY this change: ${String(custom || '').trim()}.`,
       'Keep everything else exactly as it is: the composition, pose, character, style, colours, lighting, frame, title, all text and symbols. Return the whole image at the same aspect ratio.',
@@ -69,21 +99,27 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
   // a direção do utilizador manda: «homem» numa carta de uma personagem feminina saía sempre mulher (a arte original
   // anexada e o nome pesavam mais); quando muda quem aparece, segue-se o utilizador e ignora-se a original nisso
   if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}\nThis direction has priority over everything else, including the attached original card art and the card's name: if it changes who or what is depicted (gender, age, species, ethnicity, era, outfit), follow it and ignore the original art on that point.`)
-  const att = []
+  const att = [], multi = !!layout
+  const keepLay = multi ? {
+    split: 'Keep the SPLIT layout of the original: the card is turned sideways and divided into two halves, each half with its own illustration, name, mana cost, type line and text box.',
+    aftermath: 'Keep the AFTERMATH layout of the original: the first spell upright on the top half, the second spell turned sideways on the bottom half, each with its own illustration, name, mana cost, type line and text.',
+    flip: 'Keep the FLIP layout of the original: one illustration in the middle; at the top, upright, the first side\'s name, mana cost, type line and text; at the bottom, printed UPSIDE DOWN (rotated 180°), the flipped side\'s name, type line, text and power/toughness.',
+    adventure: 'Keep the ADVENTURE layout of the original: the main card\'s title, mana cost, type line, text and power/toughness as usual, and the Adventure spell (its own name, mana cost, type line and text) in a small storybook-style panel on the left half of the text box.',
+  }[layout] : ''
   if (mode === 'fullart') {  // ⚡ full-art: a «Carta inteira» já pedida como full-art; a carta original só inspira
     if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (inspiration for the subject, the character details and the exact wording; do not copy its frame or layout)' : 'the original card (inspiration for the subject and the exact wording only; do not copy its frame or layout)')
-    out.push(['Redesign the WHOLE trading card as a FULL-ART (borderless) version, portrait 2:3: a new illustration of the same subject that fills the entire card edge to edge, with no frame and no borders.',
+    out.push(['Redesign the WHOLE trading card as a FULL-ART (borderless) version, portrait 2:3: a new illustration of the same subject that fills the entire card edge to edge, with no frame and no borders.', keepLay,
       'The title bar, the mana cost, the type line, the rules text box and the power/toughness sit on top of the art as slim, semi-transparent overlays, like official full-art and borderless cards, so the art shows around and behind them.',
       ...(altName.trim() || autoAlt
-        ? [altLine(altName, name, altKeepOrig),
+        ? [altLine(altName, name, altKeepOrig, multi),
           'Keep every other word exactly as on the original card and spell it correctly: the mana cost, the type line, the rules text and the power/toughness, in the usual positions.']
         : ['Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual positions.']),
       `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`, SAFE].join(' '))
   } else if (mode === 'card') {  // carta inteira: ilustração, moldura e letra novas; o texto da carta tem de ficar certo
     if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (reference for the subject, the character details and its exact wording)' : 'the original card (reference for its exact wording and layout only)')
-    out.push(['Redesign the WHOLE trading card: a new original illustration, a new frame and new lettering, portrait 2:3 card proportions.',
+    out.push(['Redesign the WHOLE trading card: a new original illustration, a new frame and new lettering, portrait 2:3 card proportions.', keepLay,
       ...(altName.trim() || autoAlt
-        ? [altLine(altName, name, altKeepOrig),
+        ? [altLine(altName, name, altKeepOrig, multi),
           'Keep every other word exactly as on the original card and spell it correctly: the mana cost, the type line, the rules text and the power/toughness, in the usual card positions.']
         : ['Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual card positions.']),
       `Frame style: ${frame.trim() || 'a fresh, ornate fantasy frame that fits the art'}.`, `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`, 'The whole frame is visible on all four sides.', SAFE].join(' '))

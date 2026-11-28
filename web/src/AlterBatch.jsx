@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img } from './data.js'
 import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
-import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
+import { artBox, basePrompt, finalPrompt, layoutOf, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
 import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource, ZoomImg } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
@@ -101,7 +101,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     const idx = Math.max(0, j.items.findIndex(x => x.n === it.n)), mine = s.refRotate && s.refs.length > 1 ? [s.refs[idx % s.refs.length]] : s.refs
     const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...mine.map(r => r.src)].slice(0, orig || whole ? 3 : 4)
     const alt = whole && it.alt, an = alt ? (it.altName || '').trim() : ''
-    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard })
+    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard, layout: layoutOf(pr) })
     let cardP = null
     return { c, pid, box, mode, aspect: 'card', orig, noCard, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }

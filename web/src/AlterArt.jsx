@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img } from './data.js'
 import { useBackClose } from './backnav.js'
 import { VOC } from './vocab.js'
-import { neutralPrompt, artBox, basePrompt, finalPrompt, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, padForEdit, cropTo, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
+import { neutralPrompt, artBox, basePrompt, finalPrompt, layoutOf, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, padForEdit, cropTo, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
 import { upscale } from './upscale.js'
 import { startUpscale, useUpJobs } from './upjobs.js'
 
@@ -203,7 +203,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const P = cfg?.providers?.find(p => p.id === prov)
   const ready = prov === 'chatgpt' || !!P?.hasKey
   const masked = mode === 'frame' && masks(prov)
-  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' || mode === 'fullart' ? altName : '', autoAlt: (mode === 'card' || mode === 'fullart') && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart'), refColors, altKeepOrig: altOrig })
+  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' || mode === 'fullart' ? altName : '', autoAlt: (mode === 'card' || mode === 'fullart') && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart'), refColors, altKeepOrig: altOrig, layout: layoutOf(pr) })
   const per = costOf(P?.cost, quality, 1)
   // ao escolher como referência uma alter art feita aqui, oferece colar o estilo com que foi feita
   const [rec, setRec] = useState(null)
