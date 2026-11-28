@@ -141,7 +141,7 @@ function CardPick({ sec, setQty, onClose: close0 }) {
   const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL()
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className={`modal px-pick ${grid ? 'grid' : ''}`} role="dialog" aria-label={tx('Cartas a imprimir')}>
+      <div className={`modal px-pick ${grid ? 'px-grid' : ''}`} role="dialog" aria-label={tx('Cartas a imprimir')}>
         <header className="cl-top"><h3>✎ {tx('Cartas a imprimir')} <small className="muted">{sec.d.name}</small></h3><button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button></header>
         <div className="px-pick-bar">
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={tx('Procurar carta…')} aria-label={tx('Procurar carta…')} />

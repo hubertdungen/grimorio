@@ -4777,7 +4777,7 @@ select.demote:hover { border-color: var(--gold); }
 .px-pickbtn { margin-left: auto; }
 .px-pickbtn.on { border-color: var(--accent, #f5c451); }
 .px-drop { margin-left: auto; padding: 0 6px; opacity: .65; } .px-drop:hover { opacity: 1; }
-.modal.px-pick.grid { width: min(1060px, 96vw); }
+.modal.px-pick.px-grid { width: min(1060px, 96vw); }
 .px-pick-view button { padding: 3px 9px; font-size: 12px; }
 .px-pick-grid { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px 10px; align-content: start; }
 .px-pick-grid li { display: grid; gap: 6px; justify-items: center; min-width: 0; }
