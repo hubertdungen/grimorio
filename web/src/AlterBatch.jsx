@@ -365,7 +365,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                 {x.results.length > 0 && x.status !== 'used' && <div className="ab-res">{x.results.map((r, i) => (
                   <figure key={i}><ZoomImg src={urlOf(r.blob)} /><figcaption><Dpi w={r.w} h={r.h} />
                     <button className="primary small" disabled={x.status === 'skip' || saving.has(k)} onClick={() => use(k, r)}>{tx('Usar')}</button></figcaption></figure>))}</div>}
-                {x.status === 'used' && x.used && <img className="ab-used" src={x.used} alt="" />}
+                {x.status === 'used' && x.used && <ZoomImg className="ab-used" src={x.used} />}
               </div>
             </li>)
         })}</ul>
