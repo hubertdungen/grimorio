@@ -41,6 +41,7 @@ export function reduce(job, a) {
     case 'use': return set(a.k, { status: 'used', used: a.url })
     case 'upped': return set(a.k, { status: 'used', used: a.url, upped: true })  // ⤢ já ampliada (não se amplia outra vez)
     case 'custom': return set(a.k, { custom: a.v })
+    case 'noOrig': return set(a.k, { noOrig: !!a.on })  // esta carta sem a imagem original anexada (menos influência dela)
     case 'alt': return set(a.k, { alt: !!a.on, ...(a.name != null && { altName: a.name }) })  // ✦ nome alternativo (vazio: a IA inventa)
     case 'altAll': return { ...job, items: job.items.map(x => (['used', 'skip'].includes(x.status) ? x : { ...x, alt: !!a.on })) }
     case 'note': return set(a.k, { err: a.err || '' })  // erro ao guardar/ampliar: fica à vista, o estado não muda

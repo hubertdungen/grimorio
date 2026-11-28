@@ -95,14 +95,15 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const plan = (c, pr, it, j = jobRef.current) => {
     const s = j.settings, pid = deck.prints?.[c.n]?.id || null, box = artBox(c, pr)
     // carta inteira e ⚡ full-art: a carta original vai como referência (ocupa um dos 4 lugares das imagens)
-    const mode = s.mode === 'frame' ? (box ? 'frame' : 'art') : s.mode, orig = mode === 'art' && s.orig, whole = mode === 'card' || mode === 'fullart'
+    const mode = s.mode === 'frame' ? (box ? 'frame' : 'art') : s.mode, orig = mode === 'art' && s.orig && !it.noOrig, whole = mode === 'card' || mode === 'fullart'
+    const noCard = whole && !!it.noOrig  // «sem a original» nesta carta: só o texto dela, sem a imagem
     // «alternar»: cada carta leva uma das referências, à vez (mais variedade); senão vão todas
     const idx = Math.max(0, j.items.findIndex(x => x.n === it.n)), mine = s.refRotate && s.refs.length > 1 ? [s.refs[idx % s.refs.length]] : s.refs
     const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...mine.map(r => r.src)].slice(0, orig || whole ? 3 : 4)
     const alt = whole && it.alt, an = alt ? (it.altName || '').trim() : ''
-    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '' })
+    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard })
     let cardP = null
-    return { c, pid, box, mode, aspect: 'card', orig, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
+    return { c, pid, box, mode, aspect: 'card', orig, noCard, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }
   const runOne = async k => {
     const j = jobRef.current, it = j.items[k], c = data.byName.get(it.n)
@@ -166,7 +167,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const copy = async it => setMsg((await copyText(await promptOf(it))) ? tx('Pedido de {c} copiado.', { c: it.n }) : tx('Não consegui copiar: seleciona o pedido em baixo e copia à mão.'))
   const refFiles = async (it, pr) => {  // as imagens que acompanham o pedido de uma carta: [[nome, blob]]
     const c = data.byName.get(it.n), pl = plan(c, pr, it), list = []
-    if (['frame', 'card', 'fullart'].includes(pl.mode)) list.push(['carta', img(c, 'png', false, pl.pid)])
+    if (pl.mode === 'frame' || (['card', 'fullart'].includes(pl.mode) && !pl.noCard)) list.push(['carta', img(c, 'png', false, pl.pid)])
     if (pl.orig) list.push(['arte-original', img(c, 'art_crop', false, pl.pid)])
     pl.refs.forEach((u, k) => list.push([`estilo-${k + 1}`, fetchable(u)]))
     const out = []
@@ -322,7 +323,15 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
               <ZoomImg className="ab-orig" src={img(c, 'normal', false, deck.prints?.[c.n]?.id || null)} alt={x.n} loading="lazy" />
               <div className="ab-body">
                 <div className="ab-head"><b>{x.n}</b> {had.has(x.n) && <span className="ab-hadtag" title={tx('Já tem alter art ou imagem própria')}>🎨 {tx('já tem')}</span>} <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
-                  {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}</div>
+                  {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}
+                  <span className="ab-acts">
+                    {!['used', 'skip'].includes(x.status) && (S.mode === 'card' || S.mode === 'fullart' || (S.mode === 'art' && S.orig)) && <label className="chk small" title={tx('Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.')}><input type="checkbox" checked={!!x.noOrig} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'noOrig', k, on: e.target.checked })} /> {tx('sem a original')}</label>}
+                    {started && gpt && !['used', 'skip'].includes(x.status) && <><button className="small" onClick={() => copy(x)}>📋 {tx('Pedido')}</button>
+                      <label className="dbox-up small">⬆ {tx('Imagem')}<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) attach(k, f); e.target.value = '' }} /></label></>}
+                    {started && !gpt && ['ok', 'err', 'skip'].includes(x.status) && <button className="small" onClick={() => dispatch({ t: 'again', k })}>↻ {tx('Outra vez')}</button>}
+                    {started && ['wait', 'ok', 'err'].includes(x.status) && <button className="link small" onClick={() => dispatch({ t: 'skip', k })}>{tx('Saltar')}</button>}
+                    {started && x.status === 'skip' && gpt && <button className="link small" onClick={() => dispatch({ t: 'again', k })}>{tx('voltar à fila')}</button>}
+                  </span></div>
                 {x.err && <small className="bad-t">{x.err}</small>}
                 {!['used', 'skip'].includes(x.status) && (S.mode === 'card' || S.mode === 'fullart') && <div className="ab-alt">
                   <label className="chk small"><input type="checkbox" checked={!!x.alt} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'alt', k, on: e.target.checked })} /> ✦ {tx('nome alternativo')}</label>
@@ -333,13 +342,6 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                   <figure key={i}><ZoomImg src={urlOf(r.blob)} /><figcaption><Dpi w={r.w} h={r.h} />
                     <button className="primary small" disabled={x.status === 'skip' || saving.has(k)} onClick={() => use(k, r)}>{tx('Usar')}</button></figcaption></figure>))}</div>}
                 {x.status === 'used' && x.used && <img className="ab-used" src={x.used} alt="" />}
-                {started && <div className="row-btns">
-                  {gpt && !['used', 'skip'].includes(x.status) && <><button className="small" onClick={() => copy(x)}>📋 {tx('Pedido')}</button>
-                    <label className="dbox-up small">⬆ {tx('Imagem')}<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) attach(k, f); e.target.value = '' }} /></label></>}
-                  {!gpt && ['ok', 'err', 'skip'].includes(x.status) && <button className="small" onClick={() => dispatch({ t: 'again', k })}>↻ {tx('Outra vez')}</button>}
-                  {['wait', 'ok', 'err'].includes(x.status) && <button className="link small" onClick={() => dispatch({ t: 'skip', k })}>{tx('Saltar')}</button>}
-                  {x.status === 'skip' && gpt && <button className="link small" onClick={() => dispatch({ t: 'again', k })}>{tx('voltar à fila')}</button>}
-                </div>}
               </div>
             </li>)
         })}</ul>

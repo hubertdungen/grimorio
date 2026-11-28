@@ -3869,6 +3869,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.": "Generates this card without attaching the original image: less influence from it (useful when your text changes the character). The card's text stays in the prompt.",
+  "sem a original": "without the original",
   "Ampliar ×2 (Real-ESRGAN no teu browser)": "Upscale ×2 (Real-ESRGAN in your browser)",
   "não": "no",
   "ao aceitar cada carta": "when accepting each card",

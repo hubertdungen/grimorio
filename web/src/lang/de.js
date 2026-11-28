@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.": "Erzeugt diese Karte ohne das Originalbild anzuhängen: weniger Einfluss davon (nützlich, wenn dein Text die Figur ändert). Der Kartentext bleibt in der Anfrage.",
+  "sem a original": "ohne Original",
   "Ampliar ×2 (Real-ESRGAN no teu browser)": "×2 vergrößern (Real-ESRGAN in deinem Browser)",
   "não": "nein",
   "ao aceitar cada carta": "beim Annehmen jeder Karte",

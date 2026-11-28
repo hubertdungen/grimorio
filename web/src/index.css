@@ -4807,3 +4807,6 @@ select.demote:hover { border-color: var(--gold); }
 /* na caixa dos modos (fila flexível): os estilos, o ✦ nome alternativo e as notas ocupam a linha toda */
 .alter-opts > .alter-card-st, .alter-opts > .ab-full, .alter-opts > small { flex-basis: 100%; }
 .alter-opts > .alter-card-st { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-left: 0; }
+.ab-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ab-acts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ab-res figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }

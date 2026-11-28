@@ -94,7 +94,7 @@ export async function copyText(t) {
 export const masks = prov => ['openai', 'local', 'mock'].includes(prov)
 // Uma carta → as imagens finais já compostas ({blob, w, h}), pelo servidor. O mesmo caminho para uma carta e para o lote.
 // mode 'frame': a carta (com máscara da caixa da arte para OpenAI/local) vai para editar; refs: srcs ou blobs de estilo.
-export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '' }) {
+export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '', noCard = false }) {
   const cardSrc = img(c, 'png', false, pid)
   let image = null, mask = null, geo = null
   if (mode === 'edit' && own) ({ image, geo } = await padForEdit(fetchable(own)))  // ✏️ a imagem própria, em 2:3 com barras (padForEdit)
@@ -103,7 +103,7 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
     if (masks(prov)) ({ image, mask, geo } = prepareEdit(cd, box, prov === 'local' ? localKind : 'openai'))
     else { image = await refURL(cardSrc); geo = { W: cd.width, H: cd.height, rect: { x: 0, y: 0, w: cd.width, h: cd.height } } }
   }
-  const rs = await Promise.all([...(mode === 'card' || mode === 'fullart' ? [from ? fetchable(from) : cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
+  const rs = await Promise.all([...((mode === 'card' || mode === 'fullart') && !noCard ? [from ? fetchable(from) : cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
   // em segundo plano: o servidor arranca a geração e responde logo; pergunta-se de 2 em 2 s (a Cloudflare corta aos 100 s)
   const r = await fetch('/api/ia/image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: mode === 'art' && aspect === 'box' ? '1536x1024' : '1024x1536', async: true,
