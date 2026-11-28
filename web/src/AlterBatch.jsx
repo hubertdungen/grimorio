@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img, TYPES, TYPE_LABEL } from './data.js'
 import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
-import { artBox, basePrompt, finalPrompt, layoutOf, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
+import { artBox, basePrompt, finalPrompt, layoutOf, sideways, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
 import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource, ZoomImg } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
@@ -106,7 +106,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     const byT = typesOf(c).map(t => s.byType?.[t]?.trim()).filter(Boolean)  // junta-se ao texto comum (ou ao da carta)
     const prompt = finalPrompt({ base: basePrompt(c, pr), custom: [it.custom.trim() || s.custom, ...byT].filter(Boolean).join('. '), mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an, refColors: !!s.refColors, altKeepOrig: s.altOrig !== false, frame: mode === 'card' ? s.frame || '' : '', font: whole ? s.font || '' : '', noCard, layout: layoutOf(pr) })
     let cardP = null
-    return { c, pid, box, mode, aspect: 'card', orig, noCard, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
+    return { c, pid, box, mode, aspect: 'card', orig, noCard, rot: whole && sideways(layoutOf(pr)), refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }
   const runOne = async k => {
     const j = jobRef.current, it = j.items[k], c = data.byName.get(it.n)

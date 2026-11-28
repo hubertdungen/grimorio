@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img } from './data.js'
 import { useBackClose } from './backnav.js'
 import { VOC } from './vocab.js'
-import { neutralPrompt, artBox, basePrompt, finalPrompt, layoutOf, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, padForEdit, cropTo, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
+import { neutralPrompt, artBox, basePrompt, finalPrompt, layoutOf, sideways, rotCCW, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, padForEdit, cropTo, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
 import { upscale } from './upscale.js'
 import { startUpscale, useUpJobs } from './upjobs.js'
 
@@ -94,7 +94,7 @@ export async function copyText(t) {
 export const masks = prov => ['openai', 'local', 'mock'].includes(prov)
 // Uma carta → as imagens finais já compostas ({blob, w, h}), pelo servidor. O mesmo caminho para uma carta e para o lote.
 // mode 'frame': a carta (com máscara da caixa da arte para OpenAI/local) vai para editar; refs: srcs ou blobs de estilo.
-export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '', noCard = false }) {
+export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '', noCard = false, rot = false }) {
   const cardSrc = img(c, 'png', false, pid)
   let image = null, mask = null, geo = null
   if (mode === 'edit' && own) ({ image, geo } = await padForEdit(fetchable(own)))  // ✏️ a imagem própria, em 2:3 com barras (padForEdit)
@@ -106,8 +106,8 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
   const rs = await Promise.all([...((mode === 'card' || mode === 'fullart') && !noCard ? [from ? fetchable(from) : cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
   // em segundo plano: o servidor arranca a geração e responde logo; pergunta-se de 2 em 2 s (a Cloudflare corta aos 100 s)
   const r = await fetch('/api/ia/image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: mode === 'art' && aspect === 'box' ? '1536x1024' : '1024x1536', async: true,
-      meta: { card: c.n, deck: deckId || '', fin: { mode, aspect, box: box || null, geo: geo || null, pid: pid || null } } }) })
+    body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: (mode === 'art' && aspect === 'box') || rot ? '1536x1024' : '1024x1536', async: true,
+      meta: { card: c.n, deck: deckId || '', fin: { mode, aspect, box: box || null, geo: geo || null, pid: pid || null, rot } } }) })
   let j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
   const jid = j.job || null
@@ -122,11 +122,12 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
     j = st.state === 'done' ? st : { ...st, job: j.job }
   }
   const images = []
-  for (const u of j.images) images.push(await finishOut(await bitmap(u), geo, { mode, aspect, box, card }))
+  for (const u of j.images) images.push(await finishOut(await bitmap(u), geo, { mode, aspect, box, card, rot }))
   return { images, model: j.model, cost: j.cost || 0, id: jid }
 }
 // resultado (do servidor ou trazido do ChatGPT) → a imagem final, já na moldura; card() = a carta original (bitmap)
-export async function finishOut(out, geo, { mode, aspect, box, card }) {
+export async function finishOut(out, geo, { mode, aspect, box, card, rot = false }) {
+  if (rot && out.width > out.height) out = rotCCW(out)  // carta dividida desenhada deitada: põe-se em pé
   if (mode === 'edit') { const cv = geo ? cropTo(out, geo) : composite(null, out, { mode: 'art', aspect: 'card' }); return { blob: await toBlob(cv), w: cv.width, h: cv.height } }
   const full = mode === 'card' || mode === 'fullart' || (mode === 'art' && aspect === 'card')  // carta inteira ou ilustração no formato da carta: sem a moldura original por cima
   const cv = composite(full ? null : await card(), out, { mode: full ? 'art' : mode, aspect: full ? 'card' : aspect, box, geo })
@@ -222,7 +223,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
     try {
       const f = rec.fin, outs = []
       for (const u of rec.images) {
-        if (f) outs.push(await finishOut(await bitmap(u), f.geo, { mode: f.mode, aspect: f.aspect, box: f.box, card: () => bitmap(img(c, 'png', false, f.pid)) }))
+        if (f) outs.push(await finishOut(await bitmap(u), f.geo, { mode: f.mode, aspect: f.aspect, box: f.box, rot: !!f.rot, card: () => bitmap(img(c, 'png', false, f.pid)) }))
         else { const b = await (await fetch(u)).blob(), bm = await bitmap(u); outs.push({ blob: b, w: bm.width, h: bm.height }) }
       }
       setResults(x => [...outs.map(o => ({ ...withUrl(o), job: rec.id })), ...x])
@@ -240,14 +241,15 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
       setResults(x => x.map(y => (y === r ? { ...y, job: j.id } : y))); loadSaved()
     } catch (e) { setErr(e.message) }
   }
-  const finish = async (out, geo) => withUrl(await finishOut(out, geo, { mode, aspect, box, card: getCard }))
+  const rot = (mode === 'card' || mode === 'fullart') && sideways(layoutOf(pr))  // carta dividida: deitada e depois em pé
+  const finish = async (out, geo) => withUrl(await finishOut(out, geo, { mode, aspect, box, card: getCard, rot }))
   // neutral: depois de uma recusa por segurança, sem nomes de personagens/marcas nem a arte original (neutralPrompt)
   const gen = async (neutral = false) => {
     setErr(''); setNote(''); setBusy(tx('A gerar… pode demorar um minuto.'))
     const words = neutral ? [...VOC.fr.values()].flatMap(f => f.alias) : []
     try {
       const j = await genCard({ c, pid: mode === 'frame' ? pidF : pid, box, mode, aspect, orig: neutral ? false : orig, prov, localKind: cfg?.local?.kind, own,
-        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard, from: mode === 'card' || mode === 'fullart' ? from : null, deckId: deck.id })
+        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard, from: mode === 'card' || mode === 'fullart' ? from : null, deckId: deck.id, rot })
       setResults(x => [...j.images.map(o => ({ ...withUrl(o), job: j.id })), ...x]); loadSaved()
       setNote(`${j.model}${j.cost ? ` · ≈ US$ ${num(j.cost, 3)}` : ''}`)
     } catch (e) { setErr(e.message) } finally { setBusy('') }

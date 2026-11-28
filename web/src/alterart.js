@@ -39,7 +39,7 @@ export function basePrompt(c, pr) {
       const own = lines[i].filter(l => !shared.includes(l)).join(' '), cols = faceCols(f)
       return `Part ${i + 1} "${f.name}": ${facePart({ ...f, oracle_text: own })}${cols.length ? ` (palette leaning ${cols.join(' and ')})` : ''}.`
     })
-    const kind = { split: 'a SPLIT card (two half-cards side by side, the whole card turned sideways)', aftermath: 'an AFTERMATH card (the first spell on the top half, upright; the second spell on the bottom half, turned sideways)', flip: 'a FLIP card (one illustration in the middle; the first side\'s name, mana cost, type and text at the top, upright; the flipped side\'s name, type, text and power/toughness at the bottom, printed upside down)', adventure: 'an ADVENTURE card (the main card\'s frame, with the Adventure spell — its own name, mana cost, type and text — in a small panel on the left half of the text box)' }[lay]
+    const kind = { split: 'a SPLIT card (two half-cards side by side, read with the card turned sideways: Part 1 on the left, Part 2 on the right)', aftermath: 'an AFTERMATH card (the first spell on the top half, upright; the second spell on the bottom half, turned sideways)', flip: 'a FLIP card (one illustration in the middle; the first side\'s name, mana cost, type and text at the top, upright; the flipped side\'s name, type, text and power/toughness at the bottom, printed upside down)', adventure: 'an ADVENTURE card (the main card\'s frame, with the Adventure spell — its own name, mana cost, type and text — in a small panel on the left half of the text box)' }[lay]
     return [`Original illustration${lay === 'split' || lay === 'aftermath' ? 's' : ''} for a fantasy trading card named "${c.n}". It is ${kind}.`, ...parts,
       shared.length ? `Shared text, written only once: ${shared.join(' ')}` : '', pr?.set_name ? `Set: ${pr.set_name}.` : '',
       `Show what each part is about as a detailed, dramatic painted fantasy scene${lay === 'split' || lay === 'aftermath' ? ' (one illustration per half)' : ''}, with clear lighting.`].filter(Boolean).join('\n')
@@ -101,7 +101,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
   if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}\nThis direction has priority on the points it covers, over the attached original card art and the card's name: if it changes who or what is depicted (gender, age, species, ethnicity, era, outfit), follow it on that point. Everything it does not change (the scene, the characters, the composition) stays close to the original illustration.`)
   const att = [], multi = !!layout
   const keepLay = multi ? {
-    split: 'Keep the SPLIT layout of the original: the card is turned sideways and divided into two halves, each half with its own illustration, name, mana cost, type line and text box.',
+    split: 'Draw it LANDSCAPE (3:2, wider than tall), the way a split card is read when turned sideways: two half-cards side by side, Part 1 on the LEFT half and Part 2 on the RIGHT half, each upright with its own illustration, name, mana cost, type line and text box; shared text (such as Fuse) appears once, in a slim strip across the bottom of both halves. Ignore the portrait size mentioned elsewhere.',
     aftermath: 'Keep the AFTERMATH layout of the original: the first spell upright on the top half, the second spell turned sideways on the bottom half, each with its own illustration, name, mana cost, type line and text.',
     flip: 'Keep the FLIP layout of the original: one illustration in the middle; at the top, upright, the first side\'s name, mana cost, type line and text; at the bottom, printed UPSIDE DOWN (rotated 180°), the flipped side\'s name, type line, text and power/toughness.',
     adventure: 'Keep the ADVENTURE layout of the original: the main card\'s title, mana cost, type line, text and power/toughness as usual, and the Adventure spell (its own name, mana cost, type line and text) in a small storybook-style panel on the left half of the text box.',
@@ -170,6 +170,14 @@ export async function padForEdit(src) {
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
   g.drawImage(bm, x, y, w, h)
   return { image: toDataURL(cv), geo: { W, H, rect: { x, y, w, h } } }
+}
+// cartas divididas: pede-se a carta deitada (3:2, texto direito, que os modelos fazem bem) e roda-se 90° para a esquerda
+// para ficar em pé como as verdadeiras (a metade da esquerda vai para baixo, a faixa de baixo, o Fuse, para a direita)
+export const sideways = layout => layout === 'split'
+export function rotCCW(src) {
+  const cv = canvas(src.height, src.width), g = cv.getContext('2d')
+  g.translate(0, cv.height); g.rotate(-Math.PI / 2); g.drawImage(src, 0, 0)
+  return cv
 }
 export function cropTo(out, geo) {
   const r = mapRect(out.width, out.height, geo), s = Math.max(1, CARD_W / r.w), cv = canvas(r.w * s, r.h * s)
