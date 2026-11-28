@@ -131,7 +131,9 @@ const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function CardPick({ sec, setQty, onClose: close0 }) {
   const onClose = () => { hideCardPeek(); close0() }
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(''), PV = 'grimorio.px.pickview'
+  const [grid, setGrid0] = useState(() => { try { return localStorage.getItem(PV) === 'grelha' } catch { return false } })
+  const setGrid = v => { setGrid0(v); hideCardPeek(); try { localStorage.setItem(PV, v ? 'grelha' : 'lista') } catch { /* sem armazenamento */ } }
   const qty = sec.r.qty || {}, cur = g => (g.qk in qty ? qty[g.qk] : g.q0)
   const set = (g, v) => { const n = { ...qty }; v = Math.max(0, Math.min(99, v)); if (v === g.q0) delete n[g.qk]; else n[g.qk] = v; setQty(n) }
   const all0 = () => setQty({}), none = () => setQty(Object.fromEntries(sec.base.map(g => [g.qk, 0])))
@@ -139,18 +141,27 @@ function CardPick({ sec, setQty, onClose: close0 }) {
   const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL()
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal px-pick" role="dialog" aria-label={tx('Cartas a imprimir')}>
+      <div className={`modal px-pick ${grid ? 'grid' : ''}`} role="dialog" aria-label={tx('Cartas a imprimir')}>
         <header className="cl-top"><h3>✎ {tx('Cartas a imprimir')} <small className="muted">{sec.d.name}</small></h3><button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button></header>
         <div className="px-pick-bar">
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={tx('Procurar carta…')} aria-label={tx('Procurar carta…')} />
           <button className="small" onClick={all0}>{tx('Todas (como no deck)')}</button><button className="small" onClick={none}>{tx('Nenhuma')}</button>
+          <span className="seg px-pick-view" role="group">
+            <button className={grid ? '' : 'on'} onClick={() => setGrid(false)} aria-pressed={!grid}>☰ {tx('Lista')}</button>
+            <button className={grid ? 'on' : ''} onClick={() => setGrid(true)} aria-pressed={grid}>▦ {tx('Grelha')}</button>
+          </span>
           <b className="small">{tx('{n} cartas', { n: total })}</b>
         </div>
-        <ul className="px-pick-list">{rows.map(g => { const v = cur(g); return (
+        {grid ? <ul className="px-pick-grid">{rows.map(g => { const v = cur(g); return (
+          <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''} title={`${g.c.n} · ${zl[g.zone]}${v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}`}>
+            <span className="px-pick-img"><img src={urlOf(g, 'normal')} alt={g.c.n} loading="lazy" />{g.zone !== 'main' && <small className="px-pick-zone">{zl[g.zone]}</small>}<b className="px-pick-badge">{v}×</b></span>
+            <span className="px-pick-q"><button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
+          </li>) })}</ul>
+        : <ul className="px-pick-list">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''}>
             <span className="px-pick-n" onMouseEnter={e => showCardPeek(e, g.c, UUID.test(g.src || '') ? g.src : g.fb)} onMouseLeave={hideCardPeek}>{g.c.n}<small className="muted"> · {zl[g.zone]}{v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}</small></span>
             <span className="px-pick-q"><button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
-          </li>) })}</ul>
+          </li>) })}</ul>}
         <div className="row-btns cl-foot"><button className="primary small" onClick={onClose}>{tx('Feito')}</button></div>
       </div>
     </div>, document.body)

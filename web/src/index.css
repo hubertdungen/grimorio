@@ -4777,3 +4777,13 @@ select.demote:hover { border-color: var(--gold); }
 .px-pickbtn { margin-left: auto; }
 .px-pickbtn.on { border-color: var(--accent, #f5c451); }
 .px-drop { margin-left: auto; padding: 0 6px; opacity: .65; } .px-drop:hover { opacity: 1; }
+.modal.px-pick.grid { width: min(1060px, 96vw); }
+.px-pick-view button { padding: 3px 9px; font-size: 12px; }
+.px-pick-grid { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px 10px; align-content: start; }
+.px-pick-grid li { display: grid; gap: 6px; justify-items: center; min-width: 0; }
+.px-pick-img { position: relative; display: block; width: 100%; aspect-ratio: 488 / 680; border-radius: 6%/4.3%; overflow: hidden; background: color-mix(in srgb, currentColor 6%, transparent); }
+.px-pick-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.px-pick-grid li.off .px-pick-img { opacity: .3; filter: grayscale(1); }
+.px-pick-badge { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 99px; background: #000c; color: #fff; font-size: 12px; }
+.px-pick-grid li.chg .px-pick-badge { background: var(--accent, #f5c451); color: #1a1400; }
+.px-pick-zone { position: absolute; left: 6px; top: 6px; padding: 1px 6px; border-radius: 99px; background: #000c; color: #fff; font-size: 10.5px; }
