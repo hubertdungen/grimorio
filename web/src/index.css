@@ -4762,7 +4762,7 @@ select.demote:hover { border-color: var(--gold); }
 
 /* Proxies › ✎ escolher as cartas de um deck */
 .px-pick-bg { z-index: 74; }
-.modal.px-pick { width: min(620px, 96vw); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; max-height: 86vh; padding: 18px 20px 16px; overflow: hidden; box-sizing: border-box; }
+.modal.px-pick { width: min(620px, 96vw); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; gap: 10px; max-height: 86vh; padding: 18px 20px 16px; overflow: hidden; box-sizing: border-box; }
 .px-pick .cl-top { padding-right: 30px; } .px-pick .cl-top h3 { flex-wrap: wrap; row-gap: 2px; }
 .px-pick-bar b { margin-left: auto; white-space: nowrap; }
 .px-pick-n { cursor: default; }
@@ -4792,3 +4792,5 @@ select.demote:hover { border-color: var(--gold); }
 .px-dall { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; margin-bottom: 8px; border: 1px dashed var(--line); border-radius: 12px; }
 .ab-had { margin: 4px 0 8px; } .ab-hadtag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--gold); color: var(--gold2); }
 .alter-past { display: grid; gap: 4px; margin-bottom: 8px; }
+.px-pick-types { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.px-pick-types button { border-radius: 99px; padding: 2px 10px; } .px-pick-types button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--text); }

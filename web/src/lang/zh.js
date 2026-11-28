@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "todos os tipos": "所有类型",
   "Partir de uma alter art já feita desta carta (em vez da original):": "从这张卡已有的改图出发（而不是原卡）：",
   "As alter arts desta carta (clica para juntar como referência de estilo):": "这张卡的改图（点击加入为风格参考）：",
   "A carta original": "原卡",

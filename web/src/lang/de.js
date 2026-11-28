@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "todos os tipos": "alle Typen",
   "Partir de uma alter art já feita desta carta (em vez da original):": "Von einer schon erstellten Alter Art dieser Karte ausgehen (statt vom Original):",
   "As alter arts desta carta (clica para juntar como referência de estilo):": "Die Alter Arts dieser Karte (klicken, um sie als Stilreferenz hinzuzufügen):",
   "A carta original": "Die Originalkarte",

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ask } from './confirm.jsx'
 import { showCardPeek, hideCardPeek } from './deckview.js'
 import { createPortal } from 'react-dom'
-import { img, sf, recommend, fmtBit, fetchPrints } from './data.js'
+import { img, sf, recommend, fmtBit, fetchPrints, TYPES, TYPE_LABEL } from './data.js'
 import { subsOf } from './formats.js'
 import { alterHistory } from './alterart.js'
 import { FORMAT } from './formats.js'
@@ -136,8 +136,13 @@ function CardPick({ sec, setQty, onClose: close0 }) {
   const setGrid = v => { setGrid0(v); hideCardPeek(); try { localStorage.setItem(PV, v ? 'grelha' : 'lista') } catch { /* sem armazenamento */ } }
   const qty = sec.r.qty || {}, cur = g => (g.qk in qty ? qty[g.qk] : g.q0)
   const set = (g, v) => { const n = { ...qty }; v = Math.max(0, Math.min(99, v)); if (v === g.q0) delete n[g.qk]; else n[g.qk] = v; setQty(n) }
-  const all0 = () => setQty({}), none = () => setQty(Object.fromEntries(sec.base.map(g => [g.qk, 0])))
-  const qq = q.trim().toLowerCase(), rows = sec.base.filter(g => !qq || g.c.n.toLowerCase().includes(qq))
+  // tipos (criaturas, feitiços, terrenos…; tokens à parte): vários de uma vez, nenhum = todos; «Todas»/«Nenhuma» só nas que se veem
+  const [types, setTypes] = useState([])
+  const tyOf = g => (g.zone === 'tok' ? ['Token'] : TYPES.filter(t => new RegExp(`\\b${t}\\b`).test(g.c.t || '')))
+  const tyN = useMemo(() => { const m = {}; sec.base.forEach(g => tyOf(g).forEach(t => { m[t] = (m[t] || 0) + 1 })); return m }, [sec.base])
+  const qq = q.trim().toLowerCase(), rows = sec.base.filter(g => (!qq || g.c.n.toLowerCase().includes(qq)) && (!types.length || tyOf(g).some(t => types.includes(t))))
+  const all0 = () => { const n = { ...qty }; rows.forEach(g => delete n[g.qk]); setQty(n) }
+  const none = () => setQty({ ...qty, ...Object.fromEntries(rows.map(g => [g.qk, 0])) })
   const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL()
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -151,6 +156,10 @@ function CardPick({ sec, setQty, onClose: close0 }) {
             <button className={grid ? 'on' : ''} onClick={() => setGrid(true)} aria-pressed={grid}>▦ {tx('Grelha')}</button>
           </span>
           <b className="small">{tx('{n} cartas', { n: total })}</b>
+        </div>
+        <div className="px-pick-types" role="group" aria-label={tx('Tipos')}>{[...TYPES, 'Token'].filter(t => tyN[t]).map(t => (
+          <button key={t} className={`small ${types.includes(t) ? 'on' : ''}`} aria-pressed={types.includes(t)} onClick={() => setTypes(x => (x.includes(t) ? x.filter(y => y !== t) : [...x, t]))}>{t === 'Token' ? tx('Tokens') : TYPE_LABEL[t]} <small className="muted">{tyN[t]}</small></button>))}
+          {types.length > 0 && <button className="link small" onClick={() => setTypes([])}>{tx('todos os tipos')}</button>}
         </div>
         {grid ? <ul className="px-pick-grid">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''} title={`${g.c.n} · ${zl[g.zone]}${v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}`}>

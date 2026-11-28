@@ -3869,6 +3869,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "todos os tipos": "all types",
   "Partir de uma alter art já feita desta carta (em vez da original):": "Start from an alter art you already made for this card (instead of the original):",
   "As alter arts desta carta (clica para juntar como referência de estilo):": "This card's alter arts (click to add as a style reference):",
   "A carta original": "The original card",

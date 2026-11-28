@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "todos os tipos": "todos los tipos",
   "Partir de uma alter art já feita desta carta (em vez da original):": "Partir de una alter art ya hecha de esta carta (en lugar de la original):",
   "As alter arts desta carta (clica para juntar como referência de estilo):": "Las alter arts de esta carta (pulsa para añadirla como referencia de estilo):",
   "A carta original": "La carta original",
