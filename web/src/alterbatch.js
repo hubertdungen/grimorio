@@ -6,7 +6,9 @@ import { matchArts } from './artmatch.js'
 // cartas do deck (comandantes, deck, sideboard), sem repetidas; f = filtros {creatures, nonlands, nobasics, noown}
 export function batchCards(deck, data, f = {}) {
   const names = [...new Set([...(deck.commanders || []), ...Object.keys(deck.main || {}), ...Object.keys(deck.side || {})])]
-  return names.map(n => data.byName.get(n)).filter(c => c && (!f.creatures || /\bCreature\b/.test(c.t)) && (!f.nonlands || !/\bLand\b/.test(c.t.split('//')[0]))
+  // f.types: só as cartas destes tipos (vários de uma vez; vazio = todas); f.creatures = ['Creature'] (antigo)
+  const types = f.types?.length ? f.types : f.creatures ? ['Creature'] : []
+  return names.map(n => data.byName.get(n)).filter(c => c && (!types.length || types.some(t => new RegExp(`\\b${t}\\b`).test(c.t))) && (!f.nonlands || !/\bLand\b/.test(c.t.split('//')[0]))
     && (!f.nobasics || !/\bBasic\b/.test(c.t)) && (!f.noown || !deck.art?.[c.n]))
 }
 

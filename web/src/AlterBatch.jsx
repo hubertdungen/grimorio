@@ -240,7 +240,14 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         <details className="ab-set" open={!started}>
           <summary className="small">{tx('Definições (para todas as cartas)')}</summary>
           {!picked && !started && <fieldset className="alter-opts"><legend className="small">{tx('Que cartas')}</legend>
-            {[['creatures', tx('só criaturas')], ['nonlands', tx('sem terrenos')], ['nobasics', tx('sem terrenos básicos')]].map(([k, l]) => (
+            {(() => {  // só estes tipos (vários de uma vez; nenhum = todos), com quantas cartas o deck tem de cada
+              const all = batchCards(deck, data, { nonlands: filt.nonlands, nobasics: filt.nobasics }), sel = filt.types || []
+              const nOf = t => all.filter(c => typesOf(c).includes(t)).length
+              return <div className="ab-types" role="group" aria-label={tx('Tipos')}>{TYPES.filter(nOf).map(t => (
+                <button key={t} className={`small ${sel.includes(t) ? 'on' : ''}`} aria-pressed={sel.includes(t)} onClick={() => setFilt({ ...filt, creatures: false, types: sel.includes(t) ? sel.filter(x => x !== t) : [...sel, t] })}>{TYPE_LABEL[t]} <small className="muted">{nOf(t)}</small></button>))}
+                {sel.length > 0 && <button className="link small" onClick={() => setFilt({ ...filt, types: [] })}>{tx('todos os tipos')}</button>}</div>
+            })()}
+            {[['nonlands', tx('sem terrenos')], ['nobasics', tx('sem terrenos básicos')]].map(([k, l]) => (
               <label key={k} className="chk"><input type="checkbox" checked={!!filt[k]} onChange={e => setFilt({ ...filt, [k]: e.target.checked })} /> {l}</label>))}
           </fieldset>}
           <fieldset className="alter-opts"><legend className="small">{tx('Quem gera')}</legend>
