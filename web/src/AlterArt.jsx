@@ -12,6 +12,8 @@ import { neutralPrompt, artBox, basePrompt, finalPrompt, costOf, dpiOf, prepareE
 import { upscale } from './upscale.js'
 import { startUpscale, useUpJobs } from './upjobs.js'
 
+// ampliações de resultados já escolhidos com «Usar esta»: a janela pode fechar; no fim a versão ampliada fica nessa carta
+const CHOSEN = new Map()  // chave do trabalho -> { deckId, rec }
 const lsGet = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
 export const post = async blob => {
@@ -173,7 +175,8 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const [refs, setRefs] = useState([]), [n, setN] = useState(2), [quality, setQuality] = useState('medium')
   const [prov, setProv] = useState(() => lsGet('grimorio.alter.prov') || 'chatgpt'), [model, setModel] = useState('')
   const [results, setResults] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [note, setNote] = useState('')
-  const [run, enlView, enlBusy] = useEnlarge()
+  const jobs = useUpJobs(), alive = useRef(true)
+  useEffect(() => () => { alive.current = false }, [])
   // a carta (bitmap) para compor; com a moldura da edição normal (abaixo) é essa que se usa — cache por imagem
   const cardP = useRef({}), cardFor = src => (cardP.current[src] ??= bitmap(src).catch(e => { delete cardP.current[src]; throw e }))
 
@@ -270,13 +273,38 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
       } catch (e) { setErr(e.message) }
     }
   }
-  const enlarge = async (k, scale) => {
+  // ⤢ ×2/×4 em segundo plano (upjobs.js, o aviso do canto): «Usar esta» não espera e a janela pode fechar; se a imagem
+  // já foi escolhida, a versão ampliada substitui-a nessa carta quando acabar; senão, com a janela aberta, troca o resultado
+  const upKey = r => `alter:${deck.id || 'novo'}:${c.n}:${r.k}`
+  const upOf = r => jobs.find(j => j.key === upKey(r) && !j.done && !j.err)
+  const enlarge = (k, scale) => {
+    const r = results[k], key = upKey(r)
     setErr('')
-    try { const r = await run(results[k].blob, scale); setResults(x => x.map((y, j) => (j === k ? { ...y, ...r, url: URL.createObjectURL(r.blob) } : y))) } catch (e) { setErr(e.message) }
+    startUpscale({
+      key, label: c.n, scale,
+      work: async prog => {
+        try { return await post(await toBlob(await upscale(r.blob, scale, prog))) } catch (e) { throw new Error(e.message === 'grande' ? tx('A imagem ficaria grande demais; experimenta ×2.') : tx('Não consegui ampliar: {e}', { e: e.message })) }
+      },
+      onDone: async url => {
+        const ch = CHOSEN.get(key)
+        CHOSEN.delete(key)
+        if (ch) { rememberAlter(c.n, url, ch.rec); return act.setArtIn(ch.deckId, c.n, url) }
+        if (!alive.current) return
+        const b = await (await fetch(url)).blob(), bm = await bitmap(b)
+        setResults(x => x.map(y => (y.k === r.k ? { ...y, blob: b, w: bm.width, h: bm.height, url: URL.createObjectURL(b), upUrl: url } : y)))
+      },
+      onError: e => { CHOSEN.delete(key); if (alive.current) setErr(e) },
+    })
   }
   const use = async r => {
     setBusy(tx('A guardar…'))
-    try { const url = await post(r.blob), rec = pickRecipe({ custom, frame, font, mode, altName: mode === 'card' ? altName : '' }); act.setArt(c.n, url, rec); rememberAlter(c.n, url, rec); act.say(tx('Alter art guardada como imagem própria de {c}.', { c: c.n })); onClose() } catch (e) { setErr(e.message); setBusy('') }
+    try {
+      const rec = pickRecipe({ custom, frame, font, mode, altName: mode === 'card' ? altName : '' }), url = r.upUrl || await post(r.blob)
+      act.setArt(c.n, url, rec); rememberAlter(c.n, url, rec)
+      if (upOf(r)) { CHOSEN.set(upKey(r), { deckId: deck.id, rec }); act.say(tx('Alter art de {c} em uso; a versão ampliada substitui-a quando acabar.', { c: c.n })) }
+      else act.say(tx('Alter art guardada como imagem própria de {c}.', { c: c.n }))
+      onClose()
+    } catch (e) { setErr(e.message); setBusy('') }
   }
 
   return createPortal(
@@ -372,15 +400,15 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
               <ZoomImg src={r.url} />
               <figcaption><Dpi w={r.w} h={r.h} />
                 <div className="row-btns">
-                  <button className="primary small" disabled={!!busy || enlBusy} onClick={() => use(r)}>{tx('Usar esta')}</button>
-                  <button className="small" disabled={enlBusy} onClick={() => enlarge(k, 2)} title={tx('Ampliar com Real-ESRGAN, no teu browser (grátis)')}>⤢ ×2</button>
-                  <button className="small" disabled={enlBusy} onClick={() => enlarge(k, 4)}>⤢ ×4</button>
+                  <button className="primary small" disabled={!!busy} onClick={() => use(r)} title={upOf(r) ? tx('Fica já em uso; a versão ampliada substitui-a quando acabar, mesmo com a janela fechada') : undefined}>{tx('Usar esta')}</button>
+                  {upOf(r) ? <small className="muted alter-upping"><span className="spin-dot" /> ⤢ ×{upOf(r).scale} {upOf(r).ep ? `${Math.round(upOf(r).f * 100)}%` : '…'}</small> : <>
+                    <button className="small" onClick={() => enlarge(k, 2)} title={tx('Ampliar com Real-ESRGAN, no teu browser (grátis)')}>⤢ ×2</button>
+                    <button className="small" onClick={() => enlarge(k, 4)}>⤢ ×4</button></>}
                   <button className={`small px-star ${isSaved(r) ? 'on' : ''}`} disabled={isSaved(r)} onClick={() => star(r)} title={tx('Fica guardada no servidor para sempre, nas gerações desta carta, mesmo que uses outra')}>{isSaved(r) ? `★ ${tx('Guardada')}` : `☆ ${tx('Guardar para sempre')}`}</button>
                   <button className="link small" onClick={() => setResults(results.filter(x => x !== r))}>{tx('descartar')}</button>
                 </div>
               </figcaption>
             </figure>))}</div>}
-          {enlView}
         </div>
       </div>
     </div>, document.body)

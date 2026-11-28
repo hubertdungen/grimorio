@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "Alter art de {c} em uso; a versão ampliada substitui-a quando acabar.": "{c} 的改图已启用；放大版本完成后会自动替换。",
+  "Fica já em uso; a versão ampliada substitui-a quando acabar, mesmo com a janela fechada": "立即启用；放大完成后自动替换，即使窗口已关闭",
   "Recuperar": "恢复",
   "Guardada": "已保存",
   "Guardar para sempre": "永久保存",

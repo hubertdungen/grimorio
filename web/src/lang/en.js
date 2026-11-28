@@ -3869,6 +3869,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Alter art de {c} em uso; a versão ampliada substitui-a quando acabar.": "{c}'s alter art is in use; the upscaled version replaces it when it's done.",
+  "Fica já em uso; a versão ampliada substitui-a quando acabar, mesmo com a janela fechada": "Used right away; the upscaled version replaces it when it's done, even with the window closed",
   "Recuperar": "Recover",
   "Guardada": "Saved",
   "Guardar para sempre": "Keep forever",

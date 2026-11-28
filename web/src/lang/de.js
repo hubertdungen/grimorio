@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "Alter art de {c} em uso; a versão ampliada substitui-a quando acabar.": "Die Alter Art von {c} wird verwendet; die vergrößerte Version ersetzt sie, sobald sie fertig ist.",
+  "Fica já em uso; a versão ampliada substitui-a quando acabar, mesmo com a janela fechada": "Wird sofort verwendet; die vergrößerte Version ersetzt sie, wenn sie fertig ist, auch bei geschlossenem Fenster",
   "Recuperar": "Wiederherstellen",
   "Guardada": "Gespeichert",
   "Guardar para sempre": "Für immer behalten",
