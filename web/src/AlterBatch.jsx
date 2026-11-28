@@ -87,9 +87,10 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   // o pedido de uma carta (o mesmo do diálogo de uma carta, com as definições do lote)
   const plan = (c, pr, it, j = jobRef.current) => {
     const s = j.settings, pid = deck.prints?.[c.n]?.id || null, box = artBox(c, pr)
-    const mode = s.mode === 'frame' && box ? 'frame' : 'art', orig = mode === 'art' && s.orig
-    const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...s.refs.map(r => r.src)].slice(0, orig ? 3 : 4)
-    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig })
+    // carta inteira e ⚡ full-art: a carta original vai como referência (ocupa um dos 4 lugares das imagens)
+    const mode = s.mode === 'frame' ? (box ? 'frame' : 'art') : s.mode, orig = mode === 'art' && s.orig, whole = mode === 'card' || mode === 'fullart'
+    const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...s.refs.map(r => r.src)].slice(0, orig || whole ? 3 : 4)
+    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n })
     let cardP = null
     return { c, pid, box, mode, aspect: 'card', orig, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }
@@ -139,7 +140,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const copy = async it => setMsg((await copyText(await promptOf(it))) ? tx('Pedido de {c} copiado.', { c: it.n }) : tx('Não consegui copiar: seleciona o pedido em baixo e copia à mão.'))
   const refFiles = async (it, pr) => {  // as imagens que acompanham o pedido de uma carta: [[nome, blob]]
     const c = data.byName.get(it.n), pl = plan(c, pr, it), list = []
-    if (pl.mode === 'frame') list.push(['carta', img(c, 'png', false, pl.pid)])
+    if (['frame', 'card', 'fullart'].includes(pl.mode)) list.push(['carta', img(c, 'png', false, pl.pid)])
     if (pl.orig) list.push(['arte-original', img(c, 'art_crop', false, pl.pid)])
     pl.refs.forEach((u, k) => list.push([`estilo-${k + 1}`, fetchable(u)]))
     const out = []
@@ -212,6 +213,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
           <fieldset className="alter-opts"><legend className="small">{tx('Modo')}</legend>
             <label className="chk"><input type="radio" checked={S.mode === 'frame'} onChange={() => setS({ mode: 'frame' })} /> {tx('Nova arte na moldura original')}</label>
             <label className="chk"><input type="radio" checked={S.mode === 'art'} onChange={() => setS({ mode: 'art' })} /> {tx('Arte completa (só a ilustração)')}</label>
+            <label className="chk"><input type="radio" checked={S.mode === 'card'} onChange={() => setS({ mode: 'card' })} /> {tx('Carta inteira (moldura e letra novas)')}</label>
+            <label className="chk" title={tx('A carta inteira refeita como full-art: a arte de ponta a ponta e o texto por cima; a carta original só serve de inspiração')}><input type="radio" checked={S.mode === 'fullart'} onChange={() => setS({ mode: 'fullart' })} /> ⚡ {tx('Full-art (a carta inteira refeita como full-art, a original só inspira)')}</label>
             {S.mode === 'art' && <label className="chk"><input type="checkbox" checked={!!S.orig} onChange={e => setS({ orig: e.target.checked })} /> {tx('Enviar a arte original como referência')}</label>}
             {S.mode === 'frame' && <small className="muted">{tx('As cartas sem caixa da arte conhecida (sem margem, showcase, planeswalker…) ficam em arte completa.')}</small>}
           </fieldset>
