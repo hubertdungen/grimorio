@@ -298,6 +298,12 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
   }
   const drop = d => setExtra(x => x.filter(y => y !== d))
   const optOf = k => ({ ...OPT0, ...opts[k] }), setOpt = (k, p) => setOpts(m => ({ ...m, [k]: { ...OPT0, ...m[k], ...p } }))
+  // «Em todos os decks»: o mesmo tick em todos (meio-tick quando só alguns o têm); as exceções mudam-se deck a deck
+  const setAll = (f, v) => { setOpts(m => { const n = { ...m }; all.forEach(d => { const k = keyOf(d); n[k] = { ...OPT0, ...m[k], [f]: v } }); return n }); if (f === 'tok') setTokErr('') }
+  const allChk = (f, label) => {
+    const n = all.filter(d => optOf(keyOf(d))[f]).length
+    return <label className="chk small"><input type="checkbox" checked={n === all.length} ref={el => { if (el) el.indeterminate = n > 0 && n < all.length }} onChange={e => setAll(f, e.target.checked)} /> {label}</label>
+  }
   // extras: os tokens que as cartas de cada deck criam (Scryfall, pelo servidor) e as sugestões do Grimório para testar
   const [toks, setToks] = useState({}), [tokErr, setTokErr] = useState('')  // toks[k]: null = a procurar
   useEffect(() => {
@@ -474,6 +480,12 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
           {(ctx || !deck) && <label className="chk small"><input type="checkbox" checked={r0.sug} onChange={e => setOpt(k0, { sug: e.target.checked })} /> {tx('Incluir sugestões do Grimório para testar')} {r0.sug && sugN(k0, r0)}</label>}
           {sugNames(k0)}
         </> : <>
+          <div className="px-dall" role="group" aria-label={tx('Em todos os decks')}>
+            <b className="small">{tx('Em todos os decks:')}</b>
+            {allChk('on', tx('Incluído'))}{allChk('main', tx('Mainboard'))}{allChk('side', tx('Sideboard'))}
+            {all.some(d => Object.keys(d.maybe || {}).length) && allChk('maybe', 'Maybeboard')}
+            {allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
+          </div>
           <ul className="px-decks">{all.map(d => {
             const k = keyOf(d), r = optOf(k), s = secs.find(x => x.k === k)
             return (
