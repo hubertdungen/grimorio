@@ -98,7 +98,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
   const out = [String(base || '').trim()]
   // a direção do utilizador manda: «homem» numa carta de uma personagem feminina saía sempre mulher (a arte original
   // anexada e o nome pesavam mais); quando muda quem aparece, segue-se o utilizador e ignora-se a original nisso
-  if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}\nThis direction has priority over everything else, including the attached original card art and the card's name: if it changes who or what is depicted (gender, age, species, ethnicity, era, outfit), follow it and ignore the original art on that point.`)
+  if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}\nThis direction has priority on the points it covers, over the attached original card art and the card's name: if it changes who or what is depicted (gender, age, species, ethnicity, era, outfit), follow it on that point. Everything it does not change (the scene, the characters, the composition) stays close to the original illustration.`)
   const att = [], multi = !!layout
   const keepLay = multi ? {
     split: 'Keep the SPLIT layout of the original: the card is turned sideways and divided into two halves, each half with its own illustration, name, mana cost, type line and text box.',
@@ -107,7 +107,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
     adventure: 'Keep the ADVENTURE layout of the original: the main card\'s title, mana cost, type line, text and power/toughness as usual, and the Adventure spell (its own name, mana cost, type line and text) in a small storybook-style panel on the left half of the text box.',
   }[layout] : ''
   if (mode === 'fullart') {  // ⚡ full-art: a «Carta inteira» já pedida como full-art; a carta original só inspira
-    if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (inspiration for the subject, the character details and the exact wording; do not copy its frame or layout)' : 'the original card (inspiration for the subject and the exact wording only; do not copy its frame or layout)')
+    if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (inspiration for the subject, the character details and the exact wording; do not copy its frame or layout)' : 'the original card (keep its scene, characters and composition recognisable, re-painted as full art, and its exact wording; do not copy its frame or layout)')
     out.push(['Redesign the WHOLE trading card as a FULL-ART (borderless) version, portrait 2:3: a new illustration of the same subject that fills the entire card edge to edge, with no frame and no borders.', keepLay,
       'The title bar, the mana cost, the type line, the rules text box and the power/toughness sit on top of the art as slim, semi-transparent overlays, like official full-art and borderless cards, so the art shows around and behind them.',
       ...(altName.trim() || autoAlt
@@ -116,7 +116,7 @@ export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs 
         : ['Keep every word exactly as on the original card and spell it correctly: the title, the mana cost, the type line, the rules text and the power/toughness, in the usual positions.']),
       `Lettering style: ${font.trim() || 'clear, readable fantasy lettering'}.`, SAFE].join(' '))
   } else if (mode === 'card') {  // carta inteira: ilustração, moldura e letra novas; o texto da carta tem de ficar certo
-    if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (reference for the subject, the character details and its exact wording)' : 'the original card (reference for its exact wording and layout only)')
+    if (!noCard) att.push(fromAlter ? 'an earlier custom version of this card (reference for the subject, the character details and its exact wording)' : 'the original card (reference for its exact wording and layout, and for the subject: keep the scene, the characters and the composition of its illustration recognisable, re-painted in the new style)')
     out.push(['Redesign the WHOLE trading card: a new original illustration, a new frame and new lettering, portrait 2:3 card proportions.', keepLay,
       ...(altName.trim() || autoAlt
         ? [altLine(altName, name, altKeepOrig, multi),
