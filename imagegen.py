@@ -301,7 +301,125 @@ def generate(data_dir, payload):
 JOBS, _JL = {}, threading.Lock()
 
 
-def start(data_dir, payload):
+# Cada geração acabada fica também em disco (data_dir/alter-recent/<dono>/), 30 dias: fechar a janela da alter art (ou
+# sair a meio da geração) já não perde imagens pagas. meta (do browser): a carta, o deck e como encaixar a imagem na
+# moldura (fin: modo, aspeto, caixa da arte, geometria), para a janela da carta a recuperar tal como a teria mostrado.
+RECENT_DAYS, RECENT_MAX = 30, 1_000_000_000
+_OWN = re.compile(r"[^A-Za-z0-9_.@-]")
+RECENT_FILE = re.compile(r"^[0-9a-f]{32}-\d{1,2}\.(png|jpg|webp)$")
+
+
+def _rdir(data_dir, owner):
+    return os.path.join(data_dir, "alter-recent", _OWN.sub("_", owner or "_")[:64] or "_")
+
+
+def keep(data_dir, owner, jid, out, meta):
+    d = _rdir(data_dir, owner)
+    os.makedirs(d, exist_ok=True)
+    files = []
+    for i, u in enumerate(out.get("images") or []):
+        head, _, b64 = u.partition(",")
+        ext = {"image/jpeg": "jpg", "image/webp": "webp"}.get(head[5:].split(";")[0], "png")
+        f = f"{jid}-{i}.{ext}"
+        with open(os.path.join(d, f), "wb") as fh:
+            fh.write(base64.b64decode(b64))
+        files.append(f)
+    m = meta if isinstance(meta, dict) else {}
+    fin = m.get("fin") if isinstance(m.get("fin"), dict) and len(json.dumps(m.get("fin"))) < 4000 else None
+    rec = {"id": jid, "t": time.time(), "card": str(m.get("card") or "")[:200], "deck": str(m.get("deck") or "")[:80],
+           "fin": fin, "model": out.get("model"), "cost": out.get("cost"), "files": files}
+    with open(os.path.join(d, jid + ".json"), "w") as fh:
+        json.dump(rec, fh)
+    _clean(d)
+    return rec
+
+
+def _clean(d):
+    """Passados 30 dias saem as gerações sem ★ (e ficheiros soltos); as guardadas com ★ ficam para sempre."""
+    lim, keepf, loose = time.time() - RECENT_DAYS * 86400, set(), []
+    size = lambda fs: sum(os.path.getsize(os.path.join(d, x)) for x in fs if os.path.isfile(os.path.join(d, x)))  # noqa: E731
+    for f in os.listdir(d):
+        if f.endswith(".json"):
+            try:
+                with open(os.path.join(d, f)) as fh:
+                    r = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if r.get("pinned"):
+                keepf.update([f, *r.get("files", [])])
+            elif r.get("t", 0) >= lim:
+                loose.append((r["t"], [f, *r.get("files", [])]))
+    total = 0  # o disco do servidor é pequeno: sem ★, no máximo RECENT_MAX por utilizador (saem as mais antigas)
+    for _, fs in sorted(loose, reverse=True):
+        total += size(fs)
+        if total <= RECENT_MAX:
+            keepf.update(fs)
+        else:
+            for x in fs:
+                try:
+                    os.remove(os.path.join(d, x))
+                except OSError:
+                    pass
+    for f in os.listdir(d):
+        p = os.path.join(d, f)
+        try:
+            if f not in keepf and os.path.getmtime(p) < lim:
+                os.remove(p)
+        except OSError:
+            pass
+
+
+def save_final(data_dir, owner, data, ext, card, deck=""):
+    """★ Guardar uma imagem já pronta (um resultado da janela da alter art, incluindo os trazidos do ChatGPT) para sempre."""
+    jid = uuid.uuid4().hex
+    d = _rdir(data_dir, owner)
+    os.makedirs(d, exist_ok=True)
+    f = f"{jid}-0.{ext}"
+    with open(os.path.join(d, f), "wb") as fh:
+        fh.write(data)
+    rec = {"id": jid, "t": time.time(), "card": str(card or "")[:200], "deck": str(deck or "")[:80], "fin": None, "pinned": True, "files": [f]}
+    with open(os.path.join(d, jid + ".json"), "w") as fh:
+        json.dump(rec, fh)
+    return jid
+
+
+def pin(data_dir, owner, jid, on):
+    """★ / tirar a ★ de uma geração guardada; devolve False se não existir."""
+    p = os.path.join(_rdir(data_dir, owner), jid + ".json") if re.fullmatch(r"[0-9a-f]{32}", jid or "") else None
+    if not p or not os.path.isfile(p):
+        return False
+    with open(p) as fh:
+        r = json.load(fh)
+    r["pinned"] = bool(on)
+    with open(p, "w") as fh:
+        json.dump(r, fh)
+    return True
+
+
+def recent(data_dir, owner, card=""):
+    """As gerações guardadas deste dono (de uma carta, se card), da mais recente para a mais antiga."""
+    d, out = _rdir(data_dir, owner), []
+    for f in os.listdir(d) if os.path.isdir(d) else []:
+        if not f.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(d, f)) as fh:
+                r = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if card and r.get("card") != card:
+            continue
+        r["images"] = ["/api/ia/image/recent/file?f=" + x for x in r.pop("files", []) if os.path.isfile(os.path.join(d, x))]
+        if r["images"]:
+            out.append(r)
+    return sorted(out, key=lambda r: -r["t"])[:60]
+
+
+def recent_path(data_dir, owner, f):
+    return os.path.join(_rdir(data_dir, owner), f) if RECENT_FILE.match(f or "") else None
+
+
+def start(data_dir, payload, owner=None):
     jid = uuid.uuid4().hex
     with _JL:
         for k in [k for k, v in JOBS.items() if time.time() - v["t"] > 3600]:
@@ -311,6 +429,10 @@ def start(data_dir, payload):
     def run():
         try:
             out = {"state": "done", **generate(data_dir, payload)}
+            try:
+                keep(data_dir, owner, jid, out, payload.get("meta"))
+            except Exception:  # guardar é uma ajuda: nunca estraga a geração
+                pass
         except ValueError as e:
             out = {"state": "error", "erro": str(e), "code": 400}
         except Exception as e:  # RuntimeError (fornecedor) e o resto: o trabalho nunca fica «a correr» para sempre

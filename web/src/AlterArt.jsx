@@ -92,7 +92,7 @@ export async function copyText(t) {
 export const masks = prov => ['openai', 'local', 'mock'].includes(prov)
 // Uma carta → as imagens finais já compostas ({blob, w, h}), pelo servidor. O mesmo caminho para uma carta e para o lote.
 // mode 'frame': a carta (com máscara da caixa da arte para OpenAI/local) vai para editar; refs: srcs ou blobs de estilo.
-export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null }) {
+export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '' }) {
   const cardSrc = img(c, 'png', false, pid)
   let image = null, mask = null, geo = null
   if (mode === 'edit' && own) image = await refURL(fetchable(own))  // ✏️ a imagem própria, tal como está, para corrigir
@@ -104,9 +104,11 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
   const rs = await Promise.all([...(mode === 'card' || mode === 'fullart' ? [from ? fetchable(from) : cardSrc] : []), ...(mode === 'art' && orig ? [img(c, 'art_crop', false, pid)] : []), ...refs.map(r => (typeof r === 'string' ? fetchable(r) : r))].map(refURL))
   // em segundo plano: o servidor arranca a geração e responde logo; pergunta-se de 2 em 2 s (a Cloudflare corta aos 100 s)
   const r = await fetch('/api/ia/image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: mode === 'art' && aspect === 'box' ? '1536x1024' : '1024x1536', async: true }) })
+    body: JSON.stringify({ provider: prov, prompt, n, quality, model: model?.trim() || undefined, image, mask, refs: rs, size: mode === 'art' && aspect === 'box' ? '1536x1024' : '1024x1536', async: true,
+      meta: { card: c.n, deck: deckId || '', fin: { mode, aspect, box: box || null, geo: geo || null, pid: pid || null } } }) })
   let j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
+  const jid = j.job || null
   for (const t0 = Date.now(); j.job || j.state === 'running';) {
     if (Date.now() - t0 > 15 * 60e3) throw new Error(tx('A geração está a demorar demasiado; tenta outra vez.'))
     await new Promise(ok => setTimeout(ok, 2000))
@@ -119,7 +121,7 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
   }
   const images = []
   for (const u of j.images) images.push(await finishOut(await bitmap(u), geo, { mode, aspect, box, card }))
-  return { images, model: j.model, cost: j.cost || 0 }
+  return { images, model: j.model, cost: j.cost || 0, id: jid }
 }
 // resultado (do servidor ou trazido do ChatGPT) → a imagem final, já na moldura; card() = a carta original (bitmap)
 export async function finishOut(out, geo, { mode, aspect, box, card }) {
@@ -160,7 +162,8 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const pid = deck.prints?.[c.n]?.id || null, own = deck.art?.[c.n] || null, cardSrc = img(c, 'png', false, pid)
   // as alter arts já feitas desta carta: na carta inteira e no ⚡ full-art uma delas pode ser o ponto de partida (em vez
   // da carta original); nos outros modos entra como referência de estilo; e pode usar-se já, tal como está
-  const past = useMemo(() => [...new Set([...(own ? [own] : []), ...alterHistory(c.n)])], [own, c.n])
+  const [savedFinal, setSavedFinal] = useState([])
+  const past = useMemo(() => [...new Set([...(own ? [own] : []), ...alterHistory(c.n), ...savedFinal])], [own, c.n, savedFinal])
   const [from, setFrom] = useState(null)
   const [pr, setPr] = useState(null), [cfg, setCfg] = useState(null)
   const [base, setBase] = useState(() => basePrompt(c, null)), edited = useRef(false)
@@ -204,6 +207,34 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
 
   // resultado (do servidor ou trazido do ChatGPT) → a imagem final, já na moldura
   const withUrl = r => ({ ...r, url: URL.createObjectURL(r.blob), k: Math.random() })
+  // gerações guardadas no servidor desta carta (imagegen.keep: 30 dias; com ★ para sempre): fechar a janela já não as perde
+  const [saved, setSaved] = useState([])
+  const loadSaved = () => fetch(`/api/ia/image/recent?card=${encodeURIComponent(c.n)}`).then(r => (r.ok ? r.json() : [])).then(setSaved).catch(() => {})
+  useEffect(() => { loadSaved() }, [c.n])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSavedFinal(saved.filter(r => r.pinned && !r.fin).flatMap(r => r.images)) }, [saved])
+  const recover = async rec => {
+    setErr('')
+    try {
+      const f = rec.fin, outs = []
+      for (const u of rec.images) {
+        if (f) outs.push(await finishOut(await bitmap(u), f.geo, { mode: f.mode, aspect: f.aspect, box: f.box, card: () => bitmap(img(c, 'png', false, f.pid)) }))
+        else { const b = await (await fetch(u)).blob(), bm = await bitmap(u); outs.push({ blob: b, w: bm.width, h: bm.height }) }
+      }
+      setResults(x => [...outs.map(o => ({ ...withUrl(o), job: rec.id })), ...x])
+    } catch (e) { setErr(e.message) }
+  }
+  const pinRec = async (id, on) => { await fetch('/api/ia/image/recent/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pin: on }) }).catch(() => {}); loadSaved() }
+  const isSaved = r => !!r.job && saved.some(x => x.id === r.job && x.pinned)
+  const star = async r => {  // ★: uma geração do servidor marca-se; uma imagem trazida (ChatGPT) envia-se e fica guardada
+    setErr('')
+    if (r.job) return pinRec(r.job, true)
+    try {
+      const q = await fetch(`/api/ia/image/recent/save?card=${encodeURIComponent(c.n)}&deck=${encodeURIComponent(deck.id || '')}`, { method: 'POST', headers: { 'Content-Type': r.blob.type || 'image/png' }, body: r.blob })
+      const j = await q.json().catch(() => ({}))
+      if (!q.ok) throw new Error(j.erro || `HTTP ${q.status}`)
+      setResults(x => x.map(y => (y === r ? { ...y, job: j.id } : y))); loadSaved()
+    } catch (e) { setErr(e.message) }
+  }
   const finish = async (out, geo) => withUrl(await finishOut(out, geo, { mode, aspect, box, card: getCard }))
   // neutral: depois de uma recusa por segurança, sem nomes de personagens/marcas nem a arte original (neutralPrompt)
   const gen = async (neutral = false) => {
@@ -211,8 +242,8 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
     const words = neutral ? [...VOC.fr.values()].flatMap(f => f.alias) : []
     try {
       const j = await genCard({ c, pid: mode === 'frame' ? pidF : pid, box, mode, aspect, orig: neutral ? false : orig, prov, localKind: cfg?.local?.kind, own,
-        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard, from: mode === 'card' || mode === 'fullart' ? from : null })
-      setResults(x => [...j.images.map(withUrl), ...x])
+        prompt: neutral ? neutralPrompt(prompt, c, words) : prompt, n, quality, model, refs: refs.map(r => r.src), card: getCard, from: mode === 'card' || mode === 'fullart' ? from : null, deckId: deck.id })
+      setResults(x => [...j.images.map(o => ({ ...withUrl(o), job: j.id })), ...x]); loadSaved()
       setNote(`${j.model}${j.cost ? ` · ≈ US$ ${num(j.cost, 3)}` : ''}`)
     } catch (e) { setErr(e.message) } finally { setBusy('') }
   }
@@ -325,6 +356,17 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
             <p className="small muted">{tx('Os filtros dos geradores costumam barrar personagens e marcas com direitos de autor (nomes, edição, arte oficial como referência).')}</p>
             <button className="small" disabled={!!busy} onClick={() => gen(true)}>↻ {tx('Tentar de forma neutra (sem nomes, sem a arte original)')}</button>
           </div>}
+          {saved.length > 0 && <details className="alter-saved" open={!results.length}>
+            <summary className="small">{tx('Gerações guardadas desta carta ({n})', { n: saved.length })} <small className="muted">{tx('com ★ ficam para sempre; as outras, 30 dias')}</small></summary>
+            <div className="alter-saved-list">{saved.map(rec => (
+              <figure key={rec.id} className={rec.pinned ? 'on' : ''}>
+                <div className="alter-saved-imgs">{rec.images.map(u => <ZoomImg key={u} src={u} />)}</div>
+                <figcaption className="small"><span className="muted">{new Date(rec.t * 1000).toLocaleDateString()}</span>
+                  <button className="small" onClick={() => recover(rec)} title={tx('Põe estas imagens nos resultados, prontas a usar')}>{tx('Recuperar')}</button>
+                  <button className={`small px-star ${rec.pinned ? 'on' : ''}`} onClick={() => pinRec(rec.id, !rec.pinned)} title={rec.pinned ? tx('Tirar a ★ (sai daqui a 30 dias)') : tx('Guardar para sempre')}>{rec.pinned ? '★' : '☆'}</button>
+                </figcaption>
+              </figure>))}</div>
+          </details>}
           {results.length > 0 && <div className="alter-res">{results.map((r, k) => (
             <figure key={r.k}>
               <ZoomImg src={r.url} />
@@ -333,6 +375,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
                   <button className="primary small" disabled={!!busy || enlBusy} onClick={() => use(r)}>{tx('Usar esta')}</button>
                   <button className="small" disabled={enlBusy} onClick={() => enlarge(k, 2)} title={tx('Ampliar com Real-ESRGAN, no teu browser (grátis)')}>⤢ ×2</button>
                   <button className="small" disabled={enlBusy} onClick={() => enlarge(k, 4)}>⤢ ×4</button>
+                  <button className={`small px-star ${isSaved(r) ? 'on' : ''}`} disabled={isSaved(r)} onClick={() => star(r)} title={tx('Fica guardada no servidor para sempre, nas gerações desta carta, mesmo que uses outra')}>{isSaved(r) ? `★ ${tx('Guardada')}` : `☆ ${tx('Guardar para sempre')}`}</button>
                   <button className="link small" onClick={() => setResults(results.filter(x => x !== r))}>{tx('descartar')}</button>
                 </div>
               </figcaption>

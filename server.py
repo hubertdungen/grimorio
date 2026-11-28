@@ -622,6 +622,13 @@ class H(BaseHTTPRequestHandler):
             return self.json(ia.public_config(ARGS.data_dir))
         if p == "/api/ia/image":  # alter arts: fornecedores de imagens, se têm chave e o preço por imagem (imagegen.py)
             return self.json(imagegen.config(ARGS.data_dir))
+        if p == "/api/ia/image/recent":  # alter art: as gerações guardadas (30 dias) deste utilizador; ?card= de uma carta
+            if not self.owner():
+                return self.json([])
+            return self.json(imagegen.recent(ARGS.data_dir, self.owner(), urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("card", [""])[0]))
+        if p == "/api/ia/image/recent/file":
+            f = imagegen.recent_path(ARGS.data_dir, self.owner(), urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("f", [""])[0]) if self.owner() else None
+            return self.file(f, "private, max-age=86400") if f else self.send(404, b"nao existe", "text/plain")
         if p == "/api/ia/image/job":  # alter art: o estado de uma geração (running | done com as imagens | error)
             j = imagegen.job(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id", [""])[0])
             return self.json(j if j else {"erro": "trabalho desconhecido"}, 200 if j else 404)
@@ -1077,7 +1084,7 @@ class H(BaseHTTPRequestHandler):
             try:
                 b = self.body(60_000_000)
                 if b.get("async"):  # pedidos longos: trabalho em segundo plano (a Cloudflare corta aos 100 s)
-                    return self.json({"job": imagegen.start(ARGS.data_dir, b)})
+                    return self.json({"job": imagegen.start(ARGS.data_dir, b, self.owner())})
                 return self.json(imagegen.generate(ARGS.data_dir, b))
             except ValueError as e:
                 return self.json({"erro": str(e)}, 400)
@@ -1146,6 +1153,23 @@ class H(BaseHTTPRequestHandler):
                 return self.json({"erro": str(e)}, 400)
             except Exception:
                 return self.json({"erro": "Não consegui abrir esse link."}, 502)
+        if self.path.split("?")[0] == "/api/ia/image/recent/save":  # ★ guardar para sempre uma imagem pronta de uma carta
+            if not self.owner():
+                return self.json({"erro": "sem utilizador"}, 401)
+            ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get((self.headers.get("Content-Type") or "").split(";")[0].strip().lower())
+            n = int(self.headers.get("Content-Length") or 0)
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            if not ext or not 0 < n <= 30_000_000 or not q.get("card"):
+                return self.json({"erro": "Falta a carta, ou a imagem não é png, jpg ou webp até 30 MB."}, 400)
+            data = self.rfile.read(n)
+            if len(data) != n:
+                return self.json({"erro": "A imagem não chegou inteira; tenta outra vez."}, 400)
+            return self.json({"id": imagegen.save_final(ARGS.data_dir, self.owner(), data, ext, q["card"][0], q.get("deck", [""])[0])})
+        if self.path == "/api/ia/image/recent/pin":  # ★ / tirar a ★ de uma geração guardada
+            if not self.owner():
+                return self.json({"erro": "sem utilizador"}, 401)
+            b = self.body(10_000)
+            return self.json({"ok": True}) if imagegen.pin(ARGS.data_dir, self.owner(), str(b.get("id") or ""), b.get("pin")) else self.json({"erro": "não existe"}, 404)
         if self.path == "/api/arts":  # imagem própria de uma carta: guarda-se pelo conteúdo e devolve o link relativo
             if not self.owner():
                 return self.json({"erro": "sem utilizador"}, 401)
@@ -1453,6 +1477,27 @@ def selfcheck():
                 break
             time.sleep(0.05)
         assert st == 200 and js["state"] == "done" and len(js["images"]) == 2, js.get("state")
+        st, jb = call("POST", "/api/ia/image", {"provider": "mock", "prompt": "Original art", "n": 1, "async": True, "meta": {"card": "Llanowar Elves", "fin": {"mode": "art"}}})[:2]
+        for _ in range(100):
+            if call("GET", "/api/ia/image/job?id=" + jb["job"])[1].get("state") != "running":
+                break
+            time.sleep(0.05)
+        st, rc = call("GET", "/api/ia/image/recent?card=Llanowar%20Elves")[:2]  # guardada em disco, só a dessa carta
+        assert st == 200 and len(rc) == 1 and rc[0]["fin"] == {"mode": "art"} and rc[0]["images"][0].startswith("/api/ia/image/recent/file?f="), rc
+        with urllib.request.urlopen(base + rc[0]["images"][0]) as r:
+            assert r.status == 200 and r.read(4) == b"\x89PNG"
+        assert call("POST", "/api/ia/image/recent/pin", {"id": rc[0]["id"], "pin": True})[:2] == (200, {"ok": True})
+        assert call("POST", "/api/ia/image/recent/pin", {"id": "0" * 32, "pin": True})[0] == 404
+        rq = urllib.request.Request(base + "/api/ia/image/recent/save?card=Llanowar%20Elves", b"\x89PNG fake", {"Content-Type": "image/png"}, method="POST")
+        with urllib.request.urlopen(rq) as r:
+            assert r.status == 200 and json.loads(r.read())["id"]
+        rc = call("GET", "/api/ia/image/recent?card=Llanowar%20Elves")[1]
+        assert len(rc) == 2 and all(r["pinned"] for r in rc) and rc[0]["fin"] is None, rc
+        try:
+            urllib.request.urlopen(base + "/api/ia/image/recent/file?f=../../x.json")
+            raise AssertionError("caminho fora da pasta servido")
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
         st, jb = call("POST", "/api/ia/image", {"provider": "mock", "prompt": "#erro", "async": True})[:2]
         for _ in range(100):
             js = call("GET", "/api/ia/image/job?id=" + jb["job"])[1]

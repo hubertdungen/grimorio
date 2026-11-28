@@ -4796,3 +4796,10 @@ select.demote:hover { border-color: var(--gold); }
 .px-pick-types button { border-radius: 99px; padding: 2px 10px; } .px-pick-types button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--text); }
 .zoomable { cursor: zoom-in; }
 .alt-zoom { z-index: 300; } .alt-zoom img { max-width: 94vw; max-height: 94vh; object-fit: contain; border-radius: 12px; box-shadow: 0 20px 60px #000c; }
+.alter-saved { margin: 6px 0; } .alter-saved summary { cursor: pointer; }
+.alter-saved-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; max-height: 340px; overflow-y: auto; }
+.alter-saved-list figure { margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 4px; }
+.alter-saved-list figure.on { border-color: var(--gold); }
+.alter-saved-imgs { display: flex; gap: 4px; } .alter-saved-imgs img { width: 84px; border-radius: 6px; display: block; }
+.alter-saved-list figcaption { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.px-star.on { border-color: var(--gold); color: var(--gold2); }

@@ -62,7 +62,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     fetch('/api/ia/image').then(r => r.json()).then(setCfg).catch(() => setCfg({ providers: [], local: {} }))
     jobGet(key).then(j => {
       const keep = j?.items?.length && !(finished(j) && !j.items.some(x => x.status === 'ok' && x.results.length))  // acabado e sem nada por escolher: começa outro
-      if (keep) { setResumed(true); setJob(revive(j)) } else setJob(newJob([], { prov: lsGet('grimorio.alter.prov') || 'chatgpt', mode: 'frame', custom: '', refs: [], styleFirst: false, n: 1, conc: 1, quality: 'medium', up2: false, orig: false }))
+      if (keep) { setResumed(true); setJob(revive(j)) } else setJob(newJob([], { prov: lsGet('grimorio.alter.prov') || 'chatgpt', mode: 'frame', custom: '', refs: [], styleFirst: false, n: +lsGet('grimorio.alter.n') || 1, conc: 1, quality: 'medium', up2: false, orig: false }))
     })
   }, [key])
   const started = !!job?.started
@@ -98,7 +98,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     const j = jobRef.current, it = j.items[k], c = data.byName.get(it.n)
     try {
       const pl = plan(c, (await prints())[c.n], it, j)
-      const r = await genCard({ ...pl, prov: j.settings.prov, localKind: cfg?.local?.kind, n: j.settings.n, quality: j.settings.quality, model })
+      const r = await genCard({ ...pl, prov: j.settings.prov, localKind: cfg?.local?.kind, n: j.settings.n, quality: j.settings.quality, model, deckId: deck.id })
       apply({ t: 'ok', k, results: r.images, cost: r.cost })
     } catch (e) { apply({ t: 'fail', k, err: e.message, now: Date.now() }) }
   }
@@ -226,7 +226,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
             {!gpt && <label className="chk small"><input type="checkbox" checked={!!S.styleFirst} disabled={started && !!job.styleRef} onChange={e => setS({ styleFirst: e.target.checked })} /> {tx('Usar a 1.ª gerada como referência de estilo para as seguintes (mais consistentes)')}</label>}
           </div>
           {!gpt && <div className="row-btns">
-            <label className="small">{tx('Variações por carta')} <select value={S.n} onChange={e => setS({ n: +e.target.value })}>{[1, 2].map(k => <option key={k}>{k}</option>)}</select></label>
+            <label className="small">{tx('Variações por carta')} <select value={S.n} onChange={e => { setS({ n: +e.target.value }); lsSet('grimorio.alter.n', e.target.value) }}>{[1, 2, 3, 4].map(k => <option key={k}>{k}</option>)}</select></label>
             {S.prov === 'openai' && <label className="small">{tx('Qualidade')} <select value={S.quality} onChange={e => setS({ quality: e.target.value })}>
               <option value="low">{tx('rascunho')}</option><option value="medium">{tx('normal')}</option><option value="high">{tx('alta')}</option></select></label>}
             <label className="small">{tx('Ao mesmo tempo')} <select value={S.conc} onChange={e => setS({ conc: +e.target.value })}>{[1, 2].map(k => <option key={k}>{k}</option>)}</select></label>
