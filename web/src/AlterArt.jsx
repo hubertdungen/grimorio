@@ -201,7 +201,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const P = cfg?.providers?.find(p => p.id === prov)
   const ready = prov === 'chatgpt' || !!P?.hasKey
   const masked = mode === 'frame' && masks(prov)
-  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' ? altName : '', autoAlt: mode === 'card' && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart') })
+  const prompt = finalPrompt({ base, custom, mode, masked, aspect, refs: refs.length, orig: mode === 'art' && orig, frame, font, altName: mode === 'card' || mode === 'fullart' ? altName : '', autoAlt: (mode === 'card' || mode === 'fullart') && autoAlt, name: c.n, fromAlter: !!from && (mode === 'card' || mode === 'fullart') })
   const per = costOf(P?.cost, quality, 1)
   // ao escolher como referência uma alter art feita aqui, oferece colar o estilo com que foi feita
   const [rec, setRec] = useState(null)
@@ -299,7 +299,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   const use = async r => {
     setBusy(tx('A guardar…'))
     try {
-      const rec = pickRecipe({ custom, frame, font, mode, altName: mode === 'card' ? altName : '' }), url = r.upUrl || await post(r.blob)
+      const rec = pickRecipe({ custom, frame, font, mode, altName: mode === 'card' || mode === 'fullart' ? altName : '' }), url = r.upUrl || await post(r.blob)
       act.setArt(c.n, url, rec); rememberAlter(c.n, url, rec)
       if (upOf(r)) { CHOSEN.set(upKey(r), { deckId: deck.id, rec }); act.say(tx('Alter art de {c} em uso; a versão ampliada substitui-a quando acabar.', { c: c.n })) }
       else act.say(tx('Alter art guardada como imagem própria de {c}.', { c: c.n }))
@@ -337,6 +337,10 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
               <label><span className="small">{tx('Nome alternativo (opcional)')}</span><input value={altName} onChange={e => { setAltName(e.target.value); if (e.target.value) setAutoAlt(false) }} placeholder={tx('ex.: Megatron, Godzilla… o nome original fica por baixo')} /></label>
               {!altName.trim() && <label className="chk small"><input type="checkbox" checked={autoAlt} onChange={e => setAutoAlt(e.target.checked)} /> ✨ {tx('A IA inventa um nome alternativo')}</label>}
               <p className="muted small">{tx('A IA redesenha a carta toda: o texto pode sair com erros, confere antes de usar.')}</p>
+            </div>}
+            {mode === 'fullart' && <div className="alter-card-st">
+              <label><span className="small">{tx('Nome alternativo (opcional)')}</span><input value={altName} onChange={e => { setAltName(e.target.value); if (e.target.value) setAutoAlt(false) }} placeholder={tx('ex.: Megatron, Godzilla… o nome original fica por baixo')} /></label>
+              {!altName.trim() && <label className="chk small"><input type="checkbox" checked={autoAlt} onChange={e => setAutoAlt(e.target.checked)} /> ✨ {tx('A IA inventa um nome alternativo')}</label>}
             </div>}
             {!box && <small className="muted">{tx('Esta moldura não tem caixa da arte conhecida (sem margem, arte completa, showcase, planeswalker…): fica a arte completa.')}</small>}
             {mode === 'art' && <div className="row-btns">

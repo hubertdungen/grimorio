@@ -90,7 +90,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     // carta inteira e ⚡ full-art: a carta original vai como referência (ocupa um dos 4 lugares das imagens)
     const mode = s.mode === 'frame' ? (box ? 'frame' : 'art') : s.mode, orig = mode === 'art' && s.orig, whole = mode === 'card' || mode === 'fullart'
     const refs = [...(s.styleFirst && j.styleRef && !gpt ? [j.styleRef] : []), ...s.refs.map(r => r.src)].slice(0, orig || whole ? 3 : 4)
-    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n })
+    const alt = whole && it.alt, an = alt ? (it.altName || '').trim() : ''
+    const prompt = finalPrompt({ base: basePrompt(c, pr), custom: it.custom.trim() || s.custom, mode, masked: mode === 'frame' && masks(s.prov), aspect: 'card', refs: refs.length, orig, name: c.n, altName: an, autoAlt: alt && !an })
     let cardP = null
     return { c, pid, box, mode, aspect: 'card', orig, refs, prompt, card: () => (cardP ??= bitmap(img(c, 'png', false, pid))) }
   }
@@ -120,7 +121,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
       try {
         const blob = jobRef.current.settings.up2 ? (await enlarge(r.blob, 2)).blob : r.blob
         const url = await post(blob)
-        const st = jobRef.current.settings, it = jobRef.current.items[k], rc = pickRecipe({ custom: it.custom?.trim() || st.custom, mode: st.mode })
+        const st = jobRef.current.settings, it = jobRef.current.items[k], rc = pickRecipe({ custom: it.custom?.trim() || st.custom, mode: st.mode, altName: it.alt ? it.altName || '' : '' })
         act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: 'use', k, url })
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
     })
@@ -215,6 +216,11 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
             <label className="chk"><input type="radio" checked={S.mode === 'card'} onChange={() => setS({ mode: 'card' })} /> {tx('Carta inteira (moldura e letra novas)')}</label>
             <label className="chk" title={tx('A carta inteira refeita como full-art: a arte de ponta a ponta e o texto por cima; a carta original só serve de inspiração')}><input type="radio" checked={S.mode === 'fullart'} onChange={() => setS({ mode: 'fullart' })} /> ⚡ {tx('Full-art (a carta inteira refeita como full-art, a original só inspira)')}</label>
             {S.mode === 'art' && <label className="chk"><input type="checkbox" checked={!!S.orig} onChange={e => setS({ orig: e.target.checked })} /> {tx('Enviar a arte original como referência')}</label>}
+            {(S.mode === 'card' || S.mode === 'fullart') && (() => {
+              const open = job.items.filter(x => !['used', 'skip'].includes(x.status)), on = open.filter(x => x.alt).length
+              return <label className="chk" title={tx('Como as cartas Universes Beyond: um nome novo em cima e o original por baixo. Em cada carta podes ligar ou desligar e escrever o nome; vazio, a IA inventa.')}>
+                <input type="checkbox" checked={open.length > 0 && on === open.length} ref={el => { if (el) el.indeterminate = on > 0 && on < open.length }} onChange={e => dispatch({ t: 'altAll', on: e.target.checked })} /> ✦ {tx('Nome alternativo em todas (a IA inventa, ou escreves em cada carta)')}</label>
+            })()}
             {S.mode === 'frame' && <small className="muted">{tx('As cartas sem caixa da arte conhecida (sem margem, showcase, planeswalker…) ficam em arte completa.')}</small>}
           </fieldset>
           <label className="small">{tx('Personalizar (para todas; cada carta pode ter o seu texto)')}
@@ -279,6 +285,10 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                 <div className="ab-head"><b>{x.n}</b> {had.has(x.n) && <span className="ab-hadtag" title={tx('Já tem alter art ou imagem própria')}>🎨 {tx('já tem')}</span>} <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
                   {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}</div>
                 {x.err && <small className="bad-t">{x.err}</small>}
+                {!['used', 'skip'].includes(x.status) && (S.mode === 'card' || S.mode === 'fullart') && <div className="ab-alt">
+                  <label className="chk small"><input type="checkbox" checked={!!x.alt} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'alt', k, on: e.target.checked })} /> ✦ {tx('nome alternativo')}</label>
+                  {x.alt && <input value={x.altName || ''} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'alt', k, on: true, name: e.target.value })} placeholder={tx('a IA inventa (ou escreve um)')} />}
+                </div>}
                 {!['used', 'skip'].includes(x.status) && <input className="ab-custom" value={x.custom} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'custom', k, v: e.target.value })} placeholder={tx('texto só desta carta (substitui o comum)')} />}
                 {x.results.length > 0 && x.status !== 'used' && <div className="ab-res">{x.results.map((r, i) => (
                   <figure key={i}><ZoomImg src={urlOf(r.blob)} /><figcaption><Dpi w={r.w} h={r.h} />

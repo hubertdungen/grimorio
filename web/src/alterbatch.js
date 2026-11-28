@@ -40,6 +40,8 @@ export function reduce(job, a) {
     case 'skip': return set(a.k, { status: 'skip', after: 0 })
     case 'use': return set(a.k, { status: 'used', used: a.url })
     case 'custom': return set(a.k, { custom: a.v })
+    case 'alt': return set(a.k, { alt: !!a.on, ...(a.name != null && { altName: a.name }) })  // ✦ nome alternativo (vazio: a IA inventa)
+    case 'altAll': return { ...job, items: job.items.map(x => (['used', 'skip'].includes(x.status) ? x : { ...x, alt: !!a.on })) }
     case 'note': return set(a.k, { err: a.err || '' })  // erro ao guardar/ampliar: fica à vista, o estado não muda
     case 'settings': return { ...job, settings: { ...job.settings, ...a.v } }
     default: return job

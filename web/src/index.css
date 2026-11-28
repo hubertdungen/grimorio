@@ -4803,3 +4803,4 @@ select.demote:hover { border-color: var(--gold); }
 .alter-saved-imgs { display: flex; gap: 4px; } .alter-saved-imgs img { width: 84px; border-radius: 6px; display: block; }
 .alter-saved-list figcaption { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .px-star.on { border-color: var(--gold); color: var(--gold2); }
+.ab-alt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .ab-alt input:not([type=checkbox]) { flex: 1; min-width: 160px; }
