@@ -23,6 +23,20 @@ export const fetchable = u => (u?.startsWith('https:') && !/^https:\/\/(cards|ba
 export const Dpi = ({ w, h }) => { const d = dpiOf(w); return <small className={d >= 300 ? 'ok-t' : 'muted'}>{w}×{h} px · ≈ {d} dpi {tx('a 63×88 mm')}{d >= 300 ? ' ✓' : ''}</small> }
 
 // ⤢ ×2 / ×4 de um blob; devolve {blob, w, h}. Mostra o progresso (o motor descarrega-se só da primeira vez).
+// uma imagem gerada que se vê em grande com um clique (por cima de tudo); outro clique ou Esc fecha só o zoom
+export function ZoomImg({ src, alt = '' }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    const k = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.stopPropagation(); setOn(false) } }
+    addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true)
+  }, [on])
+  return <>
+    <img src={src} alt={alt} className="zoomable" onClick={() => setOn(true)} title={tx('Ver em grande')} />
+    {on && createPortal(<div className="zoomover alt-zoom" onClick={e => { e.stopPropagation(); setOn(false) }}><img src={src} alt={alt} /></div>, document.body)}
+  </>
+}
+
 export function useEnlarge() {
   const [st, setSt] = useState(null)
   const run = async (blob, scale) => {
@@ -313,7 +327,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
           </div>}
           {results.length > 0 && <div className="alter-res">{results.map((r, k) => (
             <figure key={r.k}>
-              <img src={r.url} alt="" />
+              <ZoomImg src={r.url} />
               <figcaption><Dpi w={r.w} h={r.h} />
                 <div className="row-btns">
                   <button className="primary small" disabled={!!busy || enlBusy} onClick={() => use(r)}>{tx('Usar esta')}</button>

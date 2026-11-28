@@ -10,7 +10,7 @@ import { useBackClose } from './backnav.js'
 import { ask } from './confirm.jsx'
 import { artBox, basePrompt, finalPrompt, costOf, bitmap, rememberAlter, pickRecipe, alterHistory } from './alterart.js'
 import { batchCards, batchCost, newJob, reduce, nextStarts, nextWake, finished, revive, matchFiles, fileName, jobGet, jobPut, jobDel } from './alterbatch.js'
-import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource } from './AlterArt.jsx'
+import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV, Dpi, RefSource, ZoomImg } from './AlterArt.jsx'
 import { makeZip } from './zip.js'
 
 const lsGet = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
@@ -281,7 +281,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                 {x.err && <small className="bad-t">{x.err}</small>}
                 {!['used', 'skip'].includes(x.status) && <input className="ab-custom" value={x.custom} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'custom', k, v: e.target.value })} placeholder={tx('texto só desta carta (substitui o comum)')} />}
                 {x.results.length > 0 && x.status !== 'used' && <div className="ab-res">{x.results.map((r, i) => (
-                  <figure key={i}><img src={urlOf(r.blob)} alt="" /><figcaption><Dpi w={r.w} h={r.h} />
+                  <figure key={i}><ZoomImg src={urlOf(r.blob)} /><figcaption><Dpi w={r.w} h={r.h} />
                     <button className="primary small" disabled={x.status === 'skip' || saving.has(k)} onClick={() => use(k, r)}>{tx('Usar')}</button></figcaption></figure>))}</div>}
                 {x.status === 'used' && x.used && <img className="ab-used" src={x.used} alt="" />}
                 {started && <div className="row-btns">
