@@ -4826,3 +4826,5 @@ select.demote:hover { border-color: var(--gold); }
 .deck-tab.hero .deck-top .deck-name { background: color-mix(in srgb, var(--bg2) 70%, transparent); backdrop-filter: blur(6px); }
 .deck-tab.hero .cat-tools > button, .deck-tab.hero .undo-btns button, .deck-tab.hero .dg-search input { backdrop-filter: blur(6px); }
 @media (prefers-reduced-transparency: reduce) { .deck-tab.hero::before { opacity: .3; } }
+.ab-thumbs { display: grid; gap: 4px; align-content: start; justify-items: center; } .ab-thumbs small { font-size: 10.5px; }
+.ab-it.st-skip:not(:has(.ab-res)) .ab-orig { opacity: .4; filter: grayscale(.8); }

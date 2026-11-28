@@ -140,7 +140,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
     })
   }
-  const [upAll, setUpAll] = useState(false), [tyTab, setTyTab] = useState('')
+  const [upAll, setUpAll] = useState(false), [tyTab, setTyTab] = useState(''), [showCur, setShowCur] = useState(false)  // showCur: ver as artes que já têm
   const upUsed = () => {
     setUpAll(true)
     jobRef.current.items.forEach((x, k) => {
@@ -225,7 +225,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     if (it.every(x => ['used', 'skip', 'err'].includes(x.status)) && it.some(x => x.status === 'used' && !x.upped)) upUsed()
   }, [job, upAll, saving])  // eslint-disable-line react-hooks/exhaustive-deps
   if (!job) return null
-  const n = job.items.length, cnt = s => job.items.filter(x => x.status === s).length
+  const n = job.items.filter(x => x.status !== 'skip').length, cnt = s => job.items.filter(x => x.status === s).length  // as saltadas não contam
   const done = n - cnt('wait') - cnt('run'), errs = cnt('err'), pending = job.items.filter(x => x.status === 'ok' && x.results.length).length
   const addRef = r => { if (!S.refs.some(x => x.src === r.src)) setS({ refs: [...S.refs, r].slice(0, 3) }) }
   return createPortal(
@@ -234,6 +234,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         <button className="close" onClick={close} aria-label={tx('Fechar')}>×</button>
         <h3>✨ {tx('Alter arts de {n} carta|Alter arts de {n} cartas', { n })}</h3>
         {resumed && <p className="small ok-t">{tx('Lote retomado: os resultados ficaram guardados neste aparelho.')}{job.paused && ` ${tx('Está em pausa: carrega em «Retomar» para continuar.')}`} <button className="link small" onClick={fresh}>{tx('começar outro lote')}</button></p>}
+        {had.size > 0 && <label className="chk small ab-had"><input type="checkbox" checked={showCur} onChange={e => setShowCur(e.target.checked)} /> 🖼 {tx('Ver as artes que já têm (ao lado da original)')}</label>}
         {!started && had.size > 0 && <p className="small ab-had">🎨 {showHad
           ? <>{tx('{n} carta que já tem alter art está no lote.|{n} cartas que já têm alter art estão no lote.', { n: had.size })} <button className="link small" onClick={() => setShowHad(false)}>{tx('Esconder')}</button></>
           : <>{tx('{n} carta já tem alter art e ficou escondida.|{n} cartas já têm alter art e ficaram escondidas.', { n: had.size })} <button className="link small" onClick={() => setShowHad(true)}>{tx('Mostrar e incluir')}</button></>}</p>}
@@ -343,7 +344,10 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
           const c = data.byName.get(x.n)
           return c && (
             <li key={x.n} className={`ab-it st-${x.status}`}>
-              <ZoomImg className="ab-orig" src={img(c, 'normal', false, deck.prints?.[c.n]?.id || null)} alt={x.n} loading="lazy" />
+              <div className="ab-thumbs">
+                <ZoomImg className="ab-orig" src={img(c, 'normal', false, deck.prints?.[c.n]?.id || null)} alt={x.n} loading="lazy" />
+                {showCur && had.has(x.n) && (deck.art?.[x.n] || alterHistory(x.n)[0]) && <><ZoomImg className="ab-orig ab-cur" src={fetchable(deck.art?.[x.n] || alterHistory(x.n)[0])} alt="" loading="lazy" /><small className="muted">{deck.art?.[x.n] ? tx('a atual') : tx('a última feita')}</small></>}
+              </div>
               <div className="ab-body">
                 <div className="ab-head"><b>{x.n}</b> {had.has(x.n) && <span className="ab-hadtag" title={tx('Já tem alter art ou imagem própria')}>🎨 {tx('já tem')}</span>} <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
                   {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}
@@ -353,7 +357,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                       <label className="dbox-up small">⬆ {tx('Imagem')}<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) attach(k, f); e.target.value = '' }} /></label></>}
                     {started && x.status === 'used' && <button className="small" onClick={() => unuse(k)} title={tx('Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres')}>↩ {tx('Desfazer')}</button>}
                     {started && !gpt && ['ok', 'err', 'skip', 'used'].includes(x.status) && <button className="small" onClick={() => dispatch({ t: 'again', k })}>↻ {tx('Outra vez')}</button>}
-                    {started && ['wait', 'ok', 'err'].includes(x.status) && <button className="link small" onClick={() => dispatch({ t: 'skip', k })}>{tx('Saltar')}</button>}
+                    {(started ? ['wait', 'ok', 'err'] : ['wait']).includes(x.status) && <button className="link small" onClick={() => dispatch({ t: 'skip', k })} title={started ? undefined : tx('Fica fora deste lote (não se gera nem se paga)')}>{tx('Saltar')}</button>}
+                    {!started && x.status === 'skip' && <button className="link small" onClick={() => dispatch({ t: 'unskip', k })}>{tx('voltar ao lote')}</button>}
                     {started && x.status === 'skip' && gpt && <button className="link small" onClick={() => dispatch({ t: 'again', k })}>{tx('voltar à fila')}</button>}
                   </span></div>
                 {x.err && <small className="bad-t">{x.err}</small>}
