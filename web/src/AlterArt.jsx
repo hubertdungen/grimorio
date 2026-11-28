@@ -8,7 +8,7 @@ import { tx, num } from './i18n.js'
 import { img } from './data.js'
 import { useBackClose } from './backnav.js'
 import { VOC } from './vocab.js'
-import { neutralPrompt, artBox, basePrompt, finalPrompt, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
+import { neutralPrompt, artBox, basePrompt, finalPrompt, costOf, dpiOf, prepareEdit, composite, bitmap, refURL, toBlob, padForEdit, cropTo, alterHistory, rememberAlter, pickRecipe, recipeOf } from './alterart.js'
 import { upscale } from './upscale.js'
 import { startUpscale, useUpJobs } from './upjobs.js'
 
@@ -97,7 +97,7 @@ export const masks = prov => ['openai', 'local', 'mock'].includes(prov)
 export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind, prompt, n, quality, model, refs = [], card, own = null, from = null, deckId = '' }) {
   const cardSrc = img(c, 'png', false, pid)
   let image = null, mask = null, geo = null
-  if (mode === 'edit' && own) image = await refURL(fetchable(own))  // ✏️ a imagem própria, tal como está, para corrigir
+  if (mode === 'edit' && own) ({ image, geo } = await padForEdit(fetchable(own)))  // ✏️ a imagem própria, em 2:3 com barras (padForEdit)
   if (mode === 'frame') {
     const cd = await card()
     if (masks(prov)) ({ image, mask, geo } = prepareEdit(cd, box, prov === 'local' ? localKind : 'openai'))
@@ -127,7 +127,7 @@ export async function genCard({ c, pid, box, mode, aspect, orig, prov, localKind
 }
 // resultado (do servidor ou trazido do ChatGPT) → a imagem final, já na moldura; card() = a carta original (bitmap)
 export async function finishOut(out, geo, { mode, aspect, box, card }) {
-  if (mode === 'edit') { const cv = composite(null, out, { mode: 'art', aspect: 'card' }); return { blob: await toBlob(cv), w: cv.width, h: cv.height } }
+  if (mode === 'edit') { const cv = geo ? cropTo(out, geo) : composite(null, out, { mode: 'art', aspect: 'card' }); return { blob: await toBlob(cv), w: cv.width, h: cv.height } }
   const full = mode === 'card' || mode === 'fullart' || (mode === 'art' && aspect === 'card')  // carta inteira ou ilustração no formato da carta: sem a moldura original por cima
   const cv = composite(full ? null : await card(), out, { mode: full ? 'art' : mode, aspect: full ? 'card' : aspect, box, geo })
   return { blob: await toBlob(cv), w: cv.width, h: cv.height }
@@ -252,10 +252,11 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
       setNote(`${j.model}${j.cost ? ` · ≈ US$ ${num(j.cost, 3)}` : ''}`)
     } catch (e) { setErr(e.message) } finally { setBusy('') }
   }
+  const padP = useRef(null), editPad = () => (padP.current ??= padForEdit(fetchable(own)))  // ✏️ no ChatGPT: a mesma imagem com barras
   const bring = async files => {  // ChatGPT (ou outro sítio): a imagem que o utilizador traz de volta
     setErr('')
     for (const f of [...files].filter(f => /^image\//.test(f.type))) {
-      try { const r = await finish(await bitmap(f), null); setResults(x => [r, ...x]) } catch (e) { setErr(e.message) }
+      try { const r = await finish(await bitmap(f), mode === 'edit' && own ? (await editPad()).geo : null); setResults(x => [r, ...x]) } catch (e) { setErr(e.message) }
     }
   }
   useEffect(() => {
@@ -266,7 +267,7 @@ export default function AlterArt({ c, deck, data, act, onClose, initMode = 'fram
   })
   const copy = async () => setNote(await copyText(prompt) ? tx('Pedido copiado.') : tx('Não consegui copiar: seleciona o pedido em baixo e copia à mão.'))
   const download = async () => {
-    const list = [...(mode === 'edit' && own ? [[fetchable(own), 'imagem-a-corrigir']] : (mode === 'card' || mode === 'fullart') && from ? [[fetchable(from), 'alter-art-de-partida']] : mode === 'frame' || mode === 'card' || mode === 'fullart' ? [[cardSrc, 'carta']] : mode === 'art' && orig ? [[img(c, 'art_crop', false, pid), 'arte-original']] : []), ...refs.map((r, k) => [fetchable(r.src), `estilo-${k + 1}`])]
+    const list = [...(mode === 'edit' && own ? [[(await editPad()).image, 'imagem-a-corrigir']] : (mode === 'card' || mode === 'fullart') && from ? [[fetchable(from), 'alter-art-de-partida']] : mode === 'frame' || mode === 'card' || mode === 'fullart' ? [[cardSrc, 'carta']] : mode === 'art' && orig ? [[img(c, 'art_crop', false, pid), 'arte-original']] : []), ...refs.map((r, k) => [fetchable(r.src), `estilo-${k + 1}`])]
     for (const [u, name] of list) {
       try {
         const b = await (await fetch(u)).blob(), a = document.createElement('a')

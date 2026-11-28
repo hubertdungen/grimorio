@@ -62,7 +62,8 @@ const altLine = (altName, name, keepOrig) => {
 export function finalPrompt({ base, custom, mode, masked, aspect = 'card', refs = 0, orig = false, frame = '', font = '', altName = '', autoAlt = false, name = '', fromAlter = false, refColors = false, altKeepOrig = true }) {
   if (mode === 'edit') {  // ✏️ corrigir a imagem própria: só a correção pedida, o resto igual
     return [`Edit the attached image (a custom trading card illustration). Make ONLY this change: ${String(custom || '').trim()}.`,
-      'Keep everything else exactly as it is: the composition, pose, character, style, colours, lighting, frame, title, all text and symbols. Return the whole image at the same aspect ratio.'].join('\n\n')
+      'Keep everything else exactly as it is: the composition, pose, character, style, colours, lighting, frame, title, all text and symbols. Return the whole image at the same aspect ratio.',
+      'The card sits between plain black padding bars at the top and the bottom: keep the card exactly where it is and at the same size (the title bar must stay fully inside it, not cut), and leave the bars plain black.'].join('\n\n')
   }
   const out = [String(base || '').trim()]
   if (custom?.trim()) out.push(`Personal direction from the user: ${custom.trim()}`)
@@ -119,6 +120,24 @@ export function mapRect(ow, oh, geo, aspect = CARD_W / CARD_H) {
 // --- browser ---
 const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = Math.round(w); cv.height = Math.round(h); return cv }
 export const toDataURL = cv => cv.toDataURL('image/png')
+
+// ✏️ corrigir: a imagem própria (proporção de carta, 63×88) ia tal como era para um pedido 2:3, a IA esticava-a e o corte
+// de volta à carta comia o título e a margem de cima. Agora vai já em 2:3, com barras pretas em cima e em baixo, e no
+// regresso corta-se exatamente a zona da carta (geo, como na moldura original)
+export async function padForEdit(src) {
+  const bm = await bitmap(src), s = Math.min(1, 1024 / Math.max(bm.width, bm.height))
+  const w = Math.round(bm.width * s), h = Math.round(bm.height * s)
+  const W = Math.max(w, Math.round((h * 2) / 3)), H = Math.max(h, Math.round((W * 3) / 2))
+  const cv = canvas(W, H), g = cv.getContext('2d'), x = Math.round((W - w) / 2), y = Math.round((H - h) / 2)
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
+  g.drawImage(bm, x, y, w, h)
+  return { image: toDataURL(cv), geo: { W, H, rect: { x, y, w, h } } }
+}
+export function cropTo(out, geo) {
+  const r = mapRect(out.width, out.height, geo), s = Math.max(1, CARD_W / r.w), cv = canvas(r.w * s, r.h * s)
+  cv.getContext('2d').drawImage(out, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height)
+  return cv
+}
 export async function bitmap(src) {
   const b = src instanceof Blob ? src : await (await fetch(src)).blob()
   return createImageBitmap(b)
