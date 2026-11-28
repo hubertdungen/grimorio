@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres": "恢复卡牌之前的图片，并重新显示结果供你选择",
   "Por tipo de carta": "按卡牌类型",
   "um texto extra para todas as cartas de um tipo, ex.: os feitiços com outra moldura": "为某一类型的所有卡追加文字，例如让所有法术换个边框",
   "ex.: moldura com runas roxas e pergaminho; para os {t}": "例如：紫色符文与羊皮纸边框；用于{t}",

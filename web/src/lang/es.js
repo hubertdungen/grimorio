@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres": "Vuelve a poner el arte que tenía la carta y muestra otra vez los resultados para elegir",
   "Por tipo de carta": "Por tipo de carta",
   "um texto extra para todas as cartas de um tipo, ex.: os feitiços com outra moldura": "un texto extra para todas las cartas de un tipo, p. ej.: los conjuros con otro marco",
   "ex.: moldura com runas roxas e pergaminho; para os {t}": "p. ej.: marco con runas moradas y pergamino; para los {t}",

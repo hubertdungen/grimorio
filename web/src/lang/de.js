@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres": "Setzt das vorherige Bild der Karte zurück und zeigt die Ergebnisse wieder zur Auswahl",
   "Por tipo de carta": "Nach Kartentyp",
   "um texto extra para todas as cartas de um tipo, ex.: os feitiços com outra moldura": "ein Zusatztext für alle Karten eines Typs, z. B. Hexereien mit anderem Rahmen",
   "ex.: moldura com runas roxas e pergaminho; para os {t}": "z. B. Rahmen mit violetten Runen und Pergament; für die {t}",

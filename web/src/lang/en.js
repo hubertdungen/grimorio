@@ -3869,6 +3869,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres": "Puts back the card's previous art and shows the results again so you can pick another",
   "Por tipo de carta": "By card type",
   "um texto extra para todas as cartas de um tipo, ex.: os feitiços com outra moldura": "extra text for every card of a type, e.g. sorceries with a different frame",
   "ex.: moldura com runas roxas e pergaminho; para os {t}": "e.g. frame with purple runes and parchment; for the {t}",

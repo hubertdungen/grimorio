@@ -38,7 +38,8 @@ export function reduce(job, a) {
     case 'again': return { ...set(a.k, { status: 'wait', err: '', tries: 0, after: 0 }), running: true }  // «Outra vez» (fica com as que já tem)
     case 'retryErr': return { ...job, running: true, items: job.items.map(x => (x.status === 'err' ? { ...x, status: 'wait', err: '', tries: 0, after: 0 } : x)) }
     case 'skip': return set(a.k, { status: 'skip', after: 0 })
-    case 'use': return set(a.k, { status: 'used', used: a.url })
+    case 'use': return set(a.k, { status: 'used', used: a.url, ...(a.prev !== undefined && job.items[a.k].prev === undefined && { prev: a.prev }) })  // prev: a arte de antes do lote
+    case 'unuse': return set(a.k, { status: job.items[a.k].results.length ? 'ok' : 'skip', used: null, upped: false })  // ↩ desfazer o «Usar»
     case 'upped': return set(a.k, { status: 'used', used: a.url, upped: true })  // ⤢ já ampliada (não se amplia outra vez)
     case 'custom': return set(a.k, { custom: a.v })
     case 'noOrig': return set(a.k, { noOrig: !!a.on })  // esta carta sem a imagem original anexada (menos influência dela)

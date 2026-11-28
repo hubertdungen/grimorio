@@ -130,13 +130,13 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     if (saving.has(k)) return
     setSaving(x => new Set(x).add(k))
     chain.current = chain.current.then(async () => {
-      const n = jobRef.current.items[k].n
+      const n = jobRef.current.items[k].n, prev = deck.art?.[n] ?? null
       try {
         const s0 = jobRef.current.settings, upNow = s0.up === 'aceitar' || (!s0.up && s0.up2)
         const blob = upNow ? (await enlarge(r.blob, 2)).blob : r.blob
         const url = await post(blob)
         const st = jobRef.current.settings, it = jobRef.current.items[k], rc = pickRecipe({ custom: it.custom?.trim() || st.custom, mode: st.mode, altName: it.alt ? it.altName || '' : '', frame: st.mode === 'card' ? st.frame || '' : '', font: st.mode === 'card' || st.mode === 'fullart' ? st.font || '' : '' })
-        act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: upNow ? 'upped' : 'use', k, url })
+        act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: 'use', k, url, prev }); if (upNow) dispatch({ t: 'upped', k, url })
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
     })
   }
@@ -154,6 +154,10 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         onDone: async url => { rememberAlter(n, url, null); apply({ t: 'upped', k, url }); await act.setArtIn(deckId, n, url) },
       })
     })
+  }
+  const unuse = k => {  // ↩ a carta volta à arte que tinha antes do lote e os resultados voltam a estar à escolha
+    const it = jobRef.current.items[k]
+    act.setArt(it.n, it.prev || null); dispatch({ t: 'unuse', k })
   }
   const useFirsts = () => job.items.forEach((x, k) => { if (x.status === 'ok' && x.results.length && !saving.has(k)) use(k, x.results[0]) })
   const fresh = async () => {
@@ -340,7 +344,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                     {!['used', 'skip'].includes(x.status) && (S.mode === 'card' || S.mode === 'fullart' || (S.mode === 'art' && S.orig)) && <label className="chk small" title={tx('Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.')}><input type="checkbox" checked={!!x.noOrig} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'noOrig', k, on: e.target.checked })} /> {tx('sem a original')}</label>}
                     {started && gpt && !['used', 'skip'].includes(x.status) && <><button className="small" onClick={() => copy(x)}>📋 {tx('Pedido')}</button>
                       <label className="dbox-up small">⬆ {tx('Imagem')}<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) attach(k, f); e.target.value = '' }} /></label></>}
-                    {started && !gpt && ['ok', 'err', 'skip'].includes(x.status) && <button className="small" onClick={() => dispatch({ t: 'again', k })}>↻ {tx('Outra vez')}</button>}
+                    {started && x.status === 'used' && <button className="small" onClick={() => unuse(k)} title={tx('Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres')}>↩ {tx('Desfazer')}</button>}
+                    {started && !gpt && ['ok', 'err', 'skip', 'used'].includes(x.status) && <button className="small" onClick={() => dispatch({ t: 'again', k })}>↻ {tx('Outra vez')}</button>}
                     {started && ['wait', 'ok', 'err'].includes(x.status) && <button className="link small" onClick={() => dispatch({ t: 'skip', k })}>{tx('Saltar')}</button>}
                     {started && x.status === 'skip' && gpt && <button className="link small" onClick={() => dispatch({ t: 'again', k })}>{tx('voltar à fila')}</button>}
                   </span></div>
