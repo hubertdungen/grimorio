@@ -88,7 +88,7 @@ const UndoBtns = ({ act, hist }) => (
 // a imagem própria traz a moldura, por isso não), desvanecida da direita para baixo-esquerda (index.css .deck-tab.hero)
 const heroProps = (data, deck) => {
   const c = data && deck ? data.byName.get(deck.commanders?.[0] || deck.cover || '') : null
-  return c ? { className: 'view deck-tab hero', style: { '--hero': `url("${img(c, 'art_crop', false, pidOf(deck, c.n))}")` } } : { className: 'view deck-tab' }
+  return c ? { className: 'view deck-tab hero', style: { '--hero': `url("${img(c, 'art_crop', false, deck.prints?.[c.n]?.id || null)}")` } } : { className: 'view deck-tab' }
 }
 const GROUP_L = { Outras: tx('Outras'), Desconhecidas: tx('Desconhecidas') }
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch { /* sem storage */ } } }
