@@ -128,10 +128,11 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     chain.current = chain.current.then(async () => {
       const n = jobRef.current.items[k].n
       try {
-        const blob = jobRef.current.settings.up2 ? (await enlarge(r.blob, 2)).blob : r.blob
+        const s0 = jobRef.current.settings, upNow = s0.up === 'aceitar' || (!s0.up && s0.up2)
+        const blob = upNow ? (await enlarge(r.blob, 2)).blob : r.blob
         const url = await post(blob)
         const st = jobRef.current.settings, it = jobRef.current.items[k], rc = pickRecipe({ custom: it.custom?.trim() || st.custom, mode: st.mode, altName: it.alt ? it.altName || '' : '', frame: st.mode === 'card' ? st.frame || '' : '', font: st.mode === 'card' || st.mode === 'fullart' ? st.font || '' : '' })
-        act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: 'use', k, url })
+        act.setArt(n, url, rc); rememberAlter(n, url, rc); dispatch({ t: upNow ? 'upped' : 'use', k, url })
       } catch (e) { dispatch({ t: 'note', k, err: e.message }) } finally { setSaving(x => { const y = new Set(x); y.delete(k); return y }) }
     })
   }
@@ -139,14 +140,14 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const upUsed = () => {
     setUpAll(true)
     jobRef.current.items.forEach((x, k) => {
-      if (x.status !== 'used' || !x.used) return
+      if (x.status !== 'used' || !x.used || x.upped) return
       const src = x.used, n = x.n, deckId = deck.id
       startUpscale({
         key: `lote:${deckId || 'novo'}:${n}`, label: n, scale: 2,
         work: prog => (upChain = upChain.catch(() => {}).then(async () => {
           try { return await post(await toBlob(await upscale(await (await fetch(fetchable(src))).blob(), 2, prog))) } catch (e) { throw new Error(e.message === 'grande' ? tx('A imagem ficaria grande demais; experimenta ×2.') : tx('Não consegui ampliar: {e}', { e: e.message })) }
         })),
-        onDone: async url => { rememberAlter(n, url, null); apply({ t: 'use', k, url }); await act.setArtIn(deckId, n, url) },
+        onDone: async url => { rememberAlter(n, url, null); apply({ t: 'upped', k, url }); await act.setArtIn(deckId, n, url) },
       })
     })
   }
@@ -210,6 +211,11 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     return () => window.removeEventListener('paste', onPaste)
   })
 
+  useEffect(() => {  // ⤢ «só no fim»: quando o lote acaba e já não há nada por escolher, amplia as usadas, sozinho
+    if (!job?.started || job.settings.up !== 'fim' || upAll || saving.size) return
+    const it = job.items
+    if (it.every(x => ['used', 'skip', 'err'].includes(x.status)) && it.some(x => x.status === 'used' && !x.upped)) upUsed()
+  }, [job, upAll, saving])  // eslint-disable-line react-hooks/exhaustive-deps
   if (!job) return null
   const n = job.items.length, cnt = s => job.items.filter(x => x.status === s).length
   const done = n - cnt('wait') - cnt('run'), errs = cnt('err'), pending = job.items.filter(x => x.status === 'ok' && x.results.length).length
@@ -269,7 +275,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
             <label className="small">{tx('Ao mesmo tempo')} <select value={S.conc} onChange={e => setS({ conc: +e.target.value })}>{[1, 2].map(k => <option key={k}>{k}</option>)}</select></label>
             <label className="small">{tx('Modelo')} <input key={S.prov} className="alter-model" list="alter-models" defaultValue={model} placeholder={P?.model || tx('o primeiro que houver')} onChange={e => lsSet(`grimorio.alter.model.${S.prov}`, e.target.value)} />{P?.models?.length > 0 && <datalist id="alter-models">{P.models.map(m => <option key={m} value={m} />)}</datalist>}</label>
           </div>}
-          <label className="chk small"><input type="checkbox" checked={!!S.up2} onChange={e => setS({ up2: e.target.checked })} /> {tx('Ampliar ×2 ao aceitar (Real-ESRGAN no teu browser, uma de cada vez)')}</label>
+          <label className="small">⤢ {tx('Ampliar ×2 (Real-ESRGAN no teu browser)')} <select value={S.up || (S.up2 ? 'aceitar' : '')} onChange={e => setS({ up: e.target.value, up2: false })}>
+            <option value="">{tx('não')}</option><option value="aceitar">{tx('ao aceitar cada carta')}</option><option value="fim">{tx('só no fim, todas de uma vez (em segundo plano)')}</option></select></label>
         </details>
 
         <div className="ab-go">
@@ -305,7 +312,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
         {msg && <p className="small muted" role="status">{msg}</p>}
 
         {started && finished(job) && !gpt && <p className="ab-sum">{tx('Fim do lote: {u} usadas, {p} por escolher, {s} saltadas, {e} com erro · custo real estimado ≈ US$ {c}', { u: cnt('used'), p: pending, s: cnt('skip'), e: errs, c: num(job.spent, 3) })}</p>}
-        {started && cnt('used') > 0 && <div className="row-btns"><button className="small" disabled={upAll} onClick={upUsed} title={tx('Em segundo plano, uma de cada vez; cada versão ampliada substitui a arte dessa carta no deck, mesmo que feches a janela')}>⤢ {upAll ? tx('A ampliar as usadas (vê o canto)…') : tx('Ampliar ×2 todas as usadas ({n})', { n: cnt('used') })}</button></div>}
+        {started && job.items.some(x => x.status === 'used' && !x.upped) && <div className="row-btns"><button className="small" disabled={upAll} onClick={upUsed} title={tx('Em segundo plano, uma de cada vez; cada versão ampliada substitui a arte dessa carta no deck, mesmo que feches a janela')}>⤢ {upAll ? tx('A ampliar as usadas (vê o canto)…') : tx('Ampliar ×2 todas as usadas ({n})', { n: job.items.filter(x => x.status === 'used' && !x.upped).length })}</button></div>}
         {gpt && started && !cur && pending === 0 && <p className="ab-sum">{tx('Fim do lote: {u} usadas, {s} saltadas.', { u: cnt('used'), s: cnt('skip') })}</p>}
 
         <ul className="ab-list">{job.items.map((x, k) => {

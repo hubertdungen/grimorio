@@ -39,6 +39,7 @@ export function reduce(job, a) {
     case 'retryErr': return { ...job, running: true, items: job.items.map(x => (x.status === 'err' ? { ...x, status: 'wait', err: '', tries: 0, after: 0 } : x)) }
     case 'skip': return set(a.k, { status: 'skip', after: 0 })
     case 'use': return set(a.k, { status: 'used', used: a.url })
+    case 'upped': return set(a.k, { status: 'used', used: a.url, upped: true })  // ⤢ já ampliada (não se amplia outra vez)
     case 'custom': return set(a.k, { custom: a.v })
     case 'alt': return set(a.k, { alt: !!a.on, ...(a.name != null && { altName: a.name }) })  // ✦ nome alternativo (vazio: a IA inventa)
     case 'altAll': return { ...job, items: job.items.map(x => (['used', 'skip'].includes(x.status) ? x : { ...x, alt: !!a.on })) }
