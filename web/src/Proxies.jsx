@@ -84,6 +84,11 @@ async function renderCard(url, o, L, onUp) {
   }
   return { w: cv.width, h: cv.height, bytes: new Uint8Array(await blob.arrayBuffer()), grid }
 }
+// as imagens já preparadas para o PDF (por imagem + opções que mudam o desenho): parar, um erro ou fechar a janela não
+// perde o trabalho; «Continuar» só faz as que faltam. Vive enquanto o separador estiver aberto.
+// ponytail: em memória (~300 KB por carta); IndexedDB se for preciso sobreviver a um reload
+const PDF_CACHE = new Map()
+const pdfSig = (o, L) => JSON.stringify([o.dpi, L.b, L.cw, L.ch, o.bleedFill, o.bleedColor, o.fillCorners, o.watermark && o.watermarkText, o.upAI, o.guideContrast])
 const CARD_BACK = sf('https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg')
 const fetchable = u => (u?.startsWith('https:') && !/^https:\/\/(cards|backs)\.scryfall\.io\//.test(u) ? `/api/arts/proxy?url=${encodeURIComponent(u)}` : u)
 const loadPrint = () => { try { return { ...PRINT0, ...JSON.parse(localStorage.getItem('grimorio.print') || '{}') } } catch { return PRINT0 } }
@@ -464,6 +469,8 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     o.deckTags ? slots.slice(p * L.per, (p + 1) * L.per).map(s => s && s.decks.map(i => names[i]).join(' + ')) : null) : [])
   const base = fileBase(secs.map(s => s.d))
   const stopPdf = useRef(false)
+  const pdfUrls = useMemo(() => [...new Set(slots.filter(Boolean).flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], [slots, o.duplex])
+  const pdfReady = useMemo(() => { const sig = pdfSig(o, L); return pdfUrls.filter(u => PDF_CACHE.has(`${sig}|${u}`)).length }, [pdfUrls, o, L, pdfBusy])  // eslint-disable-line react-hooks/exhaustive-deps
   const makePdf = async () => {
     setErr(''); setWarn('')
     const real = slots.filter(Boolean), urls = [...new Set(real.flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], idx = new Map(), images = []
@@ -472,11 +479,15 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     const up1 = () => { ups++ }
     const t0 = Date.now(), fails = []
     // 1 tentativa + 2 novas (1,5 s e 4 s depois): uma imagem que não vem já não pendura o PDF
+    const sig = pdfSig(o, L)
+    for (const k of PDF_CACHE.keys()) if (!k.startsWith(sig)) PDF_CACHE.delete(k)  // outras opções: essas já não servem
     const tryRender = async u => { for (let k = 0; ; k++) { try { return await renderCard(fetchable(u), o, L, up1) } catch (e) { if (k >= 2 || stopPdf.current) throw e; await new Promise(r => setTimeout(r, k ? 4000 : 1500)) } } }
     const one = async u => {
-      try { return await tryRender(u) } catch {
+      const ck = `${sig}|${u}`
+      if (PDF_CACHE.has(ck)) return PDF_CACHE.get(ck)
+      try { const im = await tryRender(u); PDF_CACHE.set(ck, im); return im } catch {
         const sl = real.find(x => x.front === u), fb = sl && img(sl.g.c, 'png', false, sl.g.fb)  // imagem própria que não vem: a arte normal
-        if (fb && fb !== u) { try { const im = await tryRender(fb); missed++; return im } catch { /* abaixo */ } }
+        if (fb && fb !== u) { try { const im = await tryRender(fb); missed++; PDF_CACHE.set(ck, im); return im } catch { /* abaixo */ } }
         fails.push(sl?.g.c.n || u); return null
       }
     }
@@ -702,7 +713,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
               {sheets > 1 && <div className="ppager"><button className="link" disabled={!pg} onClick={() => setPg(pg - 1)} aria-label={tx('Folha anterior')}>‹</button> <span className="small">{tx('Folha {a} de {b}', { a: pg + 1, b: sheets })}</span> <button className="link" disabled={pg >= sheets - 1} onClick={() => setPg(pg + 1)} aria-label={tx('Folha seguinte')}>›</button></div>}
               <p className="small">{L.per ? tx('{n} por folha ({c}×{r}) · {s} folha|{n} por folha ({c}×{r}) · {s} folhas', { n: L.per, c: L.cols, r: L.rows, s: sheets }) : <span className="bad-t">{tx('A carta não cabe na folha com estas margens.')}</span>}{o.duplex && L.per ? ` · ${tx('frente e verso')}` : ''}</p>
               {L.warn.includes('bleed') && <p className="muted small">{tx('Entre cartas o bleed fica com metade do espaço ({v}), para não tapar a vizinha; por fora fica o bleed inteiro.', { v: `${+(Math.min(o.bleed, Math.min(o.gap[0], o.gap[1]) / 2) / UNITS[o.unit]).toFixed(3)} ${o.unit}` })}</p>}
-              <span className="row-btns"><button className="primary" disabled={!!pdfBusy || !L.per || !slots.length} onClick={makePdf}>⬇ {pdfBusy || tx('Gerar PDF')}</button>
+              <span className="row-btns"><button className="primary" disabled={!!pdfBusy || !L.per || !slots.length} onClick={makePdf}>⬇ {pdfBusy || (pdfReady > 0 && pdfReady < pdfUrls.length ? tx('Continuar o PDF ({a} de {b} já prontas)', { a: pdfReady, b: pdfUrls.length }) : tx('Gerar PDF'))}</button>
                 {pdfBusy && <button onClick={() => { stopPdf.current = true }}>⏹ {tx('Parar')}</button>}</span>
               {pdfBusy && o.upAI && <p className="muted small">{tx('Corre no teu browser: com «Ampliar com IA» e mais de 300 dpi quase todas as cartas passam pela IA, uma a uma (lento). Para ir depressa, 300 dpi ou sem IA.')}</p>}
               <CostCalc n={total} sheets={sheets} duplex={o.duplex} />

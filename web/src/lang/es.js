@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "Continuar o PDF ({a} de {b} já prontas)": "Continuar el PDF ({a} de {b} listas)",
   "faltam ~{m} min": "quedan ~{m} min",
   "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "No pude cargar {n} imagen: {l}|No pude cargar {n} imágenes: {l}",
   "Dá as suas alters aos outros decks": "Da sus alters a otros mazos",
