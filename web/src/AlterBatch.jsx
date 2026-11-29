@@ -14,7 +14,7 @@ import { genCard, finishOut, masks, post, fetchable, copyText, useEnlarge, PROV,
 import { makeZip } from './zip.js'
 import { startUpscale } from './upjobs.js'
 import { upscale } from './upscale.js'
-import { toBlob } from './alterart.js'
+import { toBlob, padForEdit } from './alterart.js'
 
 // ⤢ ampliar no fim as já usadas: em segundo plano (o aviso do canto), uma de cada vez (o Real-ESRGAN pesa), e cada
 // versão ampliada substitui a arte dessa carta no deck, mesmo com a janela fechada
@@ -96,6 +96,9 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   // o pedido de uma carta (o mesmo do diálogo de uma carta, com as definições do lote)
   const plan = (c, pr, it, j = jobRef.current) => {
     const s = j.settings, pid = deck.prints?.[c.n]?.id || null, box = artBox(c, pr)
+    // ✏️ corrigir a atual: vai a arte própria da carta (com barras, padForEdit) e só a correção pedida
+    const own = it.edit ? deck.art?.[c.n] : null
+    if (own) return { c, pid, box, mode: 'edit', aspect: 'card', own, refs: [], prompt: finalPrompt({ base: '', custom: it.custom.trim() || s.custom, mode: 'edit' }), card: () => bitmap(img(c, 'png', false, pid)) }
     // carta inteira e ⚡ full-art: a carta original vai como referência (ocupa um dos 4 lugares das imagens)
     const mode = s.mode === 'frame' ? (box ? 'frame' : 'art') : s.mode, orig = mode === 'art' && s.orig && !it.noOrig, whole = mode === 'card' || mode === 'fullart'
     const noCard = whole && !!it.noOrig  // «sem a original» nesta carta: só o texto dela, sem a imagem
@@ -174,6 +177,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
   const copy = async it => setMsg((await copyText(await promptOf(it))) ? tx('Pedido de {c} copiado.', { c: it.n }) : tx('Não consegui copiar: seleciona o pedido em baixo e copia à mão.'))
   const refFiles = async (it, pr) => {  // as imagens que acompanham o pedido de uma carta: [[nome, blob]]
     const c = data.byName.get(it.n), pl = plan(c, pr, it), list = []
+    if (pl.mode === 'edit') list.push(['imagem-a-corrigir', (await padForEdit(fetchable(pl.own))).image])
     if (pl.mode === 'frame' || (['card', 'fullart'].includes(pl.mode) && !pl.noCard)) list.push(['carta', img(c, 'png', false, pl.pid)])
     if (pl.orig) list.push(['arte-original', img(c, 'art_crop', false, pl.pid)])
     pl.refs.forEach((u, k) => list.push([`estilo-${k + 1}`, fetchable(u)]))
@@ -198,7 +202,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
     const it = jobRef.current.items[k], c = data.byName.get(it.n)
     try {
       const pl = plan(c, (await prints())[c.n], it)
-      dispatch({ t: 'ok', k, results: [await finishOut(await bitmap(f), null, pl)], cost: 0 })
+      dispatch({ t: 'ok', k, results: [await finishOut(await bitmap(f), pl.mode === 'edit' ? (await padForEdit(fetchable(pl.own))).geo : null, pl)], cost: 0 })
     } catch (e) { dispatch({ t: 'note', k, err: e.message }) }
   }
   const bring = files => {  // pelo nome do ficheiro; o que não bate vai para a carta atual (se for uma só) ou fica para escolher
@@ -352,7 +356,8 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                 <div className="ab-head"><b>{x.n}</b> {had.has(x.n) && <span className="ab-hadtag" title={tx('Já tem alter art ou imagem própria')}>🎨 {tx('já tem')}</span>} <span className={`ab-st ${x.status}`}>{x.status === 'run' ? <><span className="spin-dot" /> {ST().run}</> : ST()[x.status]}</span>
                   {x.status === 'wait' && x.after > Date.now() && <small className="muted"> {tx('nova tentativa daqui a pouco')}</small>}
                   <span className="ab-acts">
-                    {!['used', 'skip'].includes(x.status) && (S.mode === 'card' || S.mode === 'fullart' || (S.mode === 'art' && S.orig)) && <label className="chk small" title={tx('Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.')}><input type="checkbox" checked={!!x.noOrig} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'noOrig', k, on: e.target.checked })} /> {tx('sem a original')}</label>}
+                    {!['used', 'skip'].includes(x.status) && deck.art?.[x.n] && <label className="chk small" title={tx('Em vez de gerar de novo, envia a arte atual desta carta e só a correção que escreveres no texto dela (ou no comum)')}><input type="checkbox" checked={!!x.edit} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'edit', k, on: e.target.checked })} /> ✏️ {tx('corrigir a atual')}</label>}
+                    {!['used', 'skip'].includes(x.status) && !x.edit && (S.mode === 'card' || S.mode === 'fullart' || (S.mode === 'art' && S.orig)) && <label className="chk small" title={tx('Gera esta carta sem anexar a imagem original: menos influência dela (útil quando o teu texto muda a personagem). O texto da carta continua no pedido.')}><input type="checkbox" checked={!!x.noOrig} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'noOrig', k, on: e.target.checked })} /> {tx('sem a original')}</label>}
                     {started && gpt && !['used', 'skip'].includes(x.status) && <><button className="small" onClick={() => copy(x)}>📋 {tx('Pedido')}</button>
                       <label className="dbox-up small">⬆ {tx('Imagem')}<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) attach(k, f); e.target.value = '' }} /></label></>}
                     {started && x.status === 'used' && <button className="small" onClick={() => unuse(k)} title={tx('Volta a pôr a arte que a carta tinha antes e mostra outra vez os resultados para escolheres')}>↩ {tx('Desfazer')}</button>}
@@ -366,6 +371,7 @@ export default function AlterBatch({ names: picked, deck, data, act, onClose }) 
                   <label className="chk small"><input type="checkbox" checked={!!x.alt} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'alt', k, on: e.target.checked })} /> ✦ {tx('nome alternativo')}</label>
                   {x.alt && <input value={x.altName || ''} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'alt', k, on: true, name: e.target.value })} placeholder={tx('a IA inventa (ou escreve um)')} />}
                 </div>}
+                {x.edit && !x.custom.trim() && !S.custom.trim() && !['used', 'skip'].includes(x.status) && <small className="bad-t">{tx('Escreve a correção a fazer na arte atual (ex.: dá-lhe uma capa vermelha).')}</small>}
                 {!['used', 'skip'].includes(x.status) && <input className="ab-custom" value={x.custom} disabled={x.status === 'run'} onChange={e => dispatch({ t: 'custom', k, v: e.target.value })} placeholder={tx('texto só desta carta (substitui o comum)')} />}
                 {x.results.length > 0 && x.status !== 'used' && <div className="ab-res">{x.results.map((r, i) => (
                   <figure key={i}><ZoomImg src={urlOf(r.blob)} /><figcaption><Dpi w={r.w} h={r.h} />
