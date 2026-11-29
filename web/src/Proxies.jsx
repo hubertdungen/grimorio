@@ -140,7 +140,32 @@ function CostCalc({ n, sheets, duplex }) {
 // ✎ Escolher as cartas de um deck: só as das zonas marcadas, já com as cópias do deck; − / + por carta, todas, nenhuma
 const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard', alt: tx('Arte extra'), orig: tx('Arte original'), tok: tx('Token'), sug: tx('Sugestão') })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-function CardPick({ sec, setQty, onClose: close0 }) {
+// 🎨 as outras impressões de um token (o mesmo token na Scryfall: oracle id), para escolher a arte dos proxies
+function TokArt({ id0, cur, onPick, onClose }) {
+  const [l, setL] = useState(null)
+  useEffect(() => {
+    let ok = true
+    ;(async () => {
+      try {
+        const H = { headers: { Accept: 'application/json' } }, c = await (await fetch(`https://api.scryfall.com/cards/${id0}`, H)).json(), out = []
+        let url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`oracleid:${c.oracle_id} include:extras`)}&unique=prints&order=released&dir=desc`
+        for (let p = 0; url && p < 3; p++) { const j = await (await fetch(url, H)).json(); out.push(...(j.data || [])); url = j.has_more ? j.next_page : null }
+        if (ok) setL(out.filter(x => x.image_uris?.small))
+      } catch { if (ok) setL([]) }
+    })()
+    return () => { ok = false }
+  }, [id0])
+  return createPortal(
+    <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="modal px-tokart" role="dialog" aria-label={tx('Arte do token')}>
+        <header className="cl-top"><h3>🎨 {tx('Arte do token')}</h3><button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button></header>
+        {!l ? <p className="muted small">{tx('A procurar as impressões na Scryfall…')}</p> : !l.length ? <p className="muted small">{tx('Não encontrei outras impressões deste token.')}</p>
+          : <div className="alter-thumbs alter-scroll">{l.map(p => <button key={p.id} className={`alter-thumb ${p.id === cur ? 'on' : ''}`} onClick={() => { onPick(p.id === id0 ? null : p.id); onClose() }} title={`${p.set_name} · ${p.artist || ''}`}><img src={sf(p.image_uris.small)} alt="" loading="lazy" /><small>{p.set.toUpperCase()}</small></button>)}</div>}
+      </div>
+    </div>, document.body)
+}
+
+function CardPick({ sec, setQty, setTok, onClose: close0 }) {
   const onClose = () => { hideCardPeek(); close0() }
   const [q, setQ] = useState(''), PV = 'grimorio.px.pickview'
   const [grid, setGrid0] = useState(() => { try { return localStorage.getItem(PV) === 'grelha' } catch { return false } })
@@ -155,7 +180,8 @@ function CardPick({ sec, setQty, onClose: close0 }) {
   const all0 = () => { const n = { ...qty }; rows.forEach(g => delete n[g.qk]); setQty(n) }
   const none = () => setQty({ ...qty, ...Object.fromEntries(rows.map(g => [g.qk, 0])) })
   const only = () => { const vis = new Set(rows.map(g => g.qk)); setQty(Object.fromEntries(sec.base.filter(g => !vis.has(g.qk)).map(g => [g.qk, 0]))) }  // só as que se veem, como no deck
-  const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL()
+  const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL(), [tokFor, setTokFor] = useState(null)
+  const tokBtn = g => g.zone === 'tok' && <button className="small px-tokbtn" onClick={() => setTokFor(g)} title={tx('Escolher outra arte para este token')}>🎨</button>
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className={`modal px-pick ${grid ? 'px-grid' : ''}`} role="dialog" aria-label={tx('Cartas a imprimir')}>
@@ -176,13 +202,14 @@ function CardPick({ sec, setQty, onClose: close0 }) {
         {grid ? <ul className="px-pick-grid">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''} title={`${g.c.n} · ${zl[g.zone]}${v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}`}>
             <span className="px-pick-img"><img src={urlOf(g, 'normal')} alt={g.c.n} loading="lazy" />{g.zone !== 'main' && <small className="px-pick-zone">{zl[g.zone]}</small>}<b className="px-pick-badge">{v}×</b></span>
-            <span className="px-pick-q"><button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
+            <span className="px-pick-q">{tokBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
           </li>) })}</ul>
         : <ul className="px-pick-list">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''}>
             <span className="px-pick-n" onMouseEnter={e => showCardPeek(e, g.c, UUID.test(g.src || '') ? g.src : g.fb)} onMouseLeave={hideCardPeek}>{g.c.n}<small className="muted"> · {zl[g.zone]}{v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}</small></span>
-            <span className="px-pick-q"><button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
+            <span className="px-pick-q">{tokBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
           </li>) })}</ul>}
+        {tokFor && <TokArt id0={tokFor.tok0} cur={tokFor.c.id} onPick={id => { const m = { ...(sec.r.tokArt || {}) }; if (id) m[tokFor.tok0] = id; else delete m[tokFor.tok0]; setTok(m) }} onClose={() => setTokFor(null)} />}
         <div className="row-btns cl-foot"><button className="primary small" onClick={onClose}>{tx('Feito')}</button></div>
       </div>
     </div>, document.body)
@@ -361,7 +388,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
       ...zs, ...origs,
       // artes extra do comandante e dos sub-comandantes: uma cópia de cada, além da do deck
       ...(r.main ? Object.entries(r.alts || {}).flatMap(([n, l]) => { const c = data.byName.get(n); return c ? l.map(src => ({ c, q: 1, src, zone: 'alt', key: `${n}|${src}|alt`, alt: true })) : [] }) : []),
-      ...tk.map(t => ({ c: { n: t.name, id: t.id, df: false }, q: t.q, src: null, zone: 'tok', token: true, key: `tok|${t.id}` })),
+      ...tk.map(t => ({ c: { n: t.name, id: r.tokArt?.[t.id] || t.id, df: false }, tok0: t.id, q: t.q, src: null, zone: 'tok', token: true, key: `tok|${t.id}` })),
       ...sg.map(c => ({ c, q: 1, src: null, zone: 'sug', sug: true, key: `${c.n}|` }))].map(g => ({ ...g, qk: `${g.zone}|${g.key}`, q0: g.q }))
     const qty = r.qty || {}
     return { d, k, r, tk, sg, base, picked: Object.keys(qty).length > 0, groups: base.map(g => (g.qk in qty ? { ...g, q: qty[g.qk] } : g)).filter(g => g.q > 0) }
@@ -628,7 +655,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
             </div>
           </div>
         </section>
-        {picking && secs.find(x => x.k === picking) && <CardPick sec={secs.find(x => x.k === picking)} setQty={q => setOpt(picking, { qty: q })} onClose={() => setPicking(null)} />}
+        {picking && secs.find(x => x.k === picking) && <CardPick sec={secs.find(x => x.k === picking)} setQty={q => setOpt(picking, { qty: q })} setTok={m => setOpt(picking, { tokArt: m })} onClose={() => setPicking(null)} />}
         {warn && <p className="small warn-t">{warn}</p>}
         {err && <p className="small bad-t">{err}</p>}
       </div>

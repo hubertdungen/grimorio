@@ -4838,3 +4838,5 @@ select.demote:hover { border-color: var(--gold); }
   background: color-mix(in srgb, var(--bg, #141420) 90%, transparent); border: 1px solid var(--line, #333); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
 .upj-sum b { color: var(--accent, #f5c451); margin: 0 2px; } .upj-sum i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent, #f5c451); transition: width .3s; }
 .upj-chev { margin-left: 6px; color: var(--muted); }
+.modal.px-tokart { width: min(640px, 96vw); padding: 18px 20px 16px; box-sizing: border-box; display: grid; gap: 10px; } .px-tokart .alter-thumbs img { width: 96px; }
+.px-tokbtn { padding: 2px 6px; }
