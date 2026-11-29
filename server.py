@@ -165,9 +165,12 @@ def ai_flags():
     return sim.ai_flags(ARGS.data_dir)
 
 
-def scryfall_tokens(data_dir, names):
+def scryfall_tokens(data_dir, names, prints=None):
     """Os tokens (e emblemas) que as cartas criam, pela lista «all_parts» da Scryfall (/cards/collection, 75 de cada vez):
-    [{id, name, type, from: [cartas]}]. Cada carta fica 30 dias em <dados>/cache/tokens.json (o resultado não muda)."""
+    [{id, name, type, from: [cartas]}]. prints {carta: id}: a edição escolhida no deck (ex.: as artes do tema), para os
+    tokens virem dessa coleção; sem ela, a edição por omissão. Cada carta/edição fica 30 dias em <dados>/cache/tokens.json."""
+    prints = {n: p for n, p in (prints or {}).items() if re.fullmatch(r"[0-9a-f-]{36}", str(p or ""))}
+    ck = lambda n: f"{n}|{prints[n]}" if n in prints else n  # noqa: E731
     cf = os.path.join(data_dir, "cache", "tokens.json")
     try:
         with open(cf, encoding="utf-8") as f:
@@ -175,26 +178,26 @@ def scryfall_tokens(data_dir, names):
     except (OSError, ValueError):
         cache = {}
     now, front = time.time(), lambda n: n.split(" // ")[0]
-    todo = [n for n in dict.fromkeys(names) if now - cache.get(n, {}).get("ts", 0) > 30 * 86400]
+    todo = [n for n in dict.fromkeys(names) if now - cache.get(ck(n), {}).get("ts", 0) > 30 * 86400]
     for i in range(0, len(todo), 75):
         chunk = todo[i:i + 75]
         req = urllib.request.Request("https://api.scryfall.com/cards/collection", method="POST",
-                                     data=json.dumps({"identifiers": [{"name": front(n)} for n in chunk]}).encode(),
+                                     data=json.dumps({"identifiers": [{"id": prints[n]} if n in prints else {"name": front(n)} for n in chunk]}).encode(),
                                      headers={"User-Agent": "Grimorio/1.0 (uso pessoal)", "Content-Type": "application/json", "Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as r:
             got = json.load(r).get("data") or []
-        by = {front(c.get("name", "")).lower(): c for c in got}
+        by, byid = {front(c.get("name", "")).lower(): c for c in got}, {c.get("id"): c for c in got}
         for n in chunk:
-            c = by.get(front(n).lower()) or {}
+            c = (byid.get(prints[n]) if n in prints else None) or by.get(front(n).lower()) or {}
             toks = [{"id": p["id"], "name": p.get("name"), "type": p.get("type_line", "")} for p in c.get("all_parts") or []
                     if p.get("component") == "token" and p.get("id") != c.get("id")]
-            cache[n] = {"ts": now, "t": toks}
+            cache[ck(n)] = {"ts": now, "t": toks}
         time.sleep(0.1)  # a Scryfall pede 50–100 ms entre pedidos
     if todo:
         write_atomic(cf, json.dumps(cache).encode())
     out = {}
     for n in names:
-        for t in cache.get(n, {}).get("t", []):
+        for t in cache.get(ck(n), {}).get("t", []):
             x = out.setdefault(t["id"], {**t, "from": []})
             if n not in x["from"]:
                 x["from"].append(n)
@@ -1126,8 +1129,10 @@ class H(BaseHTTPRequestHandler):
                 return self.json({"erro": str(e) if isinstance(e, ValueError) else "pedido inválido"}, 400)
         if self.path == "/api/tokens":  # {names} -> os tokens que estas cartas criam (Scryfall all_parts), para os proxies
             try:
-                names = [str(n)[:150] for n in (self.body(200_000).get("names") or [])][:400]
-                return self.json(scryfall_tokens(ARGS.data_dir, names))
+                b = self.body(200_000)
+                names = [str(n)[:150] for n in (b.get("names") or [])][:400]
+                pr = b.get("prints") if isinstance(b.get("prints"), dict) else {}
+                return self.json(scryfall_tokens(ARGS.data_dir, names, {str(k)[:150]: v for k, v in list(pr.items())[:400]}))
             except ValueError as e:
                 return self.json({"erro": str(e)}, 400)
             except Exception:

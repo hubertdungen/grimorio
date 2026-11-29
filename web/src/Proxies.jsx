@@ -322,7 +322,8 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
       if (!r.tok || k in toks) continue
       setToks(t => ({ ...t, [k]: null }))
       const names = [...new Set([...(r.main ? [...d.commanders || [], ...Object.keys(d.main || {})] : []), ...Object.keys(r.side ? d.side || {} : {}), ...Object.keys(r.maybe ? d.maybe || {} : {})])]
-      fetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names }) })
+      const prints = Object.fromEntries(names.map(n => [n, d.prints?.[n]?.id]).filter(([, id]) => id))  // a edição escolhida (tema): tokens dessa coleção
+      fetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names, prints }) })
         .then(async res => { const j = await res.json(); if (!res.ok) throw new Error(j.erro); return j })
         .then(l => setToks(t => ({ ...t, [k]: l.map(x => ({ ...x, q: Math.max(1, Math.min(12, x.from.reduce((a, n) => a + madeBy(data.byName.get(n)) * ((d.main?.[n] || 0) + (d.side?.[n] || 0) || 1), 0))) })) })))
         .catch(e => { setTokErr(e.message); setOpts(m => ({ ...m, [k]: { ...OPT0, ...m[k], tok: false } })); setToks(t => { const n = { ...t }; delete n[k]; return n }) })
