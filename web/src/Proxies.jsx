@@ -138,7 +138,7 @@ function CostCalc({ n, sheets, duplex }) {
 }
 
 // ✎ Escolher as cartas de um deck: só as das zonas marcadas, já com as cópias do deck; − / + por carta, todas, nenhuma
-const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard', alt: tx('Arte extra'), orig: tx('Arte original'), tok: tx('Token'), sug: tx('Sugestão') })
+const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard', alt: tx('Arte extra'), orig: tx('Arte original'), shared: tx('Alter de outro deck'), tok: tx('Token'), sug: tx('Sugestão') })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // 🎨 as outras impressões de um token (o mesmo token na Scryfall: oracle id), para escolher a arte dos proxies
 function TokArt({ id0, cur, onPick, onClose }) {
@@ -165,7 +165,7 @@ function TokArt({ id0, cur, onPick, onClose }) {
     </div>, document.body)
 }
 
-function CardPick({ sec, setQty, setTok, onClose: close0 }) {
+function CardPick({ sec, setQty, setTok, setNoShare, onClose: close0 }) {
   const onClose = () => { hideCardPeek(); close0() }
   const [q, setQ] = useState(''), PV = 'grimorio.px.pickview'
   const [grid, setGrid0] = useState(() => { try { return localStorage.getItem(PV) === 'grelha' } catch { return false } })
@@ -181,6 +181,8 @@ function CardPick({ sec, setQty, setTok, onClose: close0 }) {
   const none = () => setQty({ ...qty, ...Object.fromEntries(rows.map(g => [g.qk, 0])) })
   const only = () => { const vis = new Set(rows.map(g => g.qk)); setQty(Object.fromEntries(sec.base.filter(g => !vis.has(g.qk)).map(g => [g.qk, 0]))) }  // só as que se veem, como no deck
   const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL(), [tokFor, setTokFor] = useState(null)
+  const noSh = sec.r.noShareCards || []
+  const shBtn = g => g.zone === 'shared' && <button className="small" onClick={() => setNoShare([...new Set([...noSh, g.c.n])])} title={tx('Esta carta fica só com a arte deste deck (sem as alters dos outros decks)')}>✕ {tx('partilha')}</button>
   const tokBtn = g => g.zone === 'tok' && <button className="small px-tokbtn" onClick={() => setTokFor(g)} title={tx('Escolher outra arte para este token')}>🎨</button>
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -195,6 +197,7 @@ function CardPick({ sec, setQty, setTok, onClose: close0 }) {
           </span>
           <b className="small">{tx('{n} cartas', { n: total })}</b>
         </div>
+        {noSh.length > 0 && <p className="small muted">{tx('Sem as alters dos outros decks:')} {noSh.join(' · ')} <button className="link small" onClick={() => setNoShare([])}>{tx('repor')}</button></p>}
         <div className="px-pick-types" role="group" aria-label={tx('Tipos')}>{[...TYPES, 'Token'].filter(t => tyN[t]).map(t => (
           <button key={t} className={`small ${types.includes(t) ? 'on' : ''}`} aria-pressed={types.includes(t)} onClick={() => setTypes(x => (x.includes(t) ? x.filter(y => y !== t) : [...x, t]))}>{t === 'Token' ? tx('Tokens') : TYPE_LABEL[t]} <small className="muted">{tyN[t]}</small></button>))}
           {types.length > 0 && <button className="link small" onClick={() => setTypes([])}>{tx('todos os tipos')}</button>}
@@ -202,12 +205,12 @@ function CardPick({ sec, setQty, setTok, onClose: close0 }) {
         {grid ? <ul className="px-pick-grid">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''} title={`${g.c.n} · ${zl[g.zone]}${v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}`}>
             <span className="px-pick-img"><img src={urlOf(g, 'normal')} alt={g.c.n} loading="lazy" />{g.zone !== 'main' && <small className="px-pick-zone">{zl[g.zone]}</small>}<b className="px-pick-badge">{v}×</b></span>
-            <span className="px-pick-q">{tokBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
+            <span className="px-pick-q">{tokBtn(g)}{shBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
           </li>) })}</ul>
         : <ul className="px-pick-list">{rows.map(g => { const v = cur(g); return (
           <li key={g.qk} className={v === 0 ? 'off' : v !== g.q0 ? 'chg' : ''}>
             <span className="px-pick-n" onMouseEnter={e => showCardPeek(e, g.c, UUID.test(g.src || '') ? g.src : g.fb)} onMouseLeave={hideCardPeek}>{g.c.n}<small className="muted"> · {zl[g.zone]}{v !== g.q0 ? ` · ${tx('no deck: {n}', { n: g.q0 })}` : ''}</small></span>
-            <span className="px-pick-q">{tokBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
+            <span className="px-pick-q">{tokBtn(g)}{shBtn(g)}<button className="small" onClick={() => set(g, v - 1)} disabled={!v} aria-label="−">−</button><b>{v}</b><button className="small" onClick={() => set(g, v + 1)} aria-label="+">+</button></span>
           </li>) })}</ul>}
         {tokFor && <TokArt id0={tokFor.tok0} cur={tokFor.c.id} onPick={id => { const m = { ...(sec.r.tokArt || {}) }; if (id) m[tokFor.tok0] = id; else delete m[tokFor.tok0]; setTok(m) }} onClose={() => setTokFor(null)} />}
         <div className="row-btns cl-foot"><button className="primary small" onClick={onClose}>{tx('Feito')}</button></div>
@@ -254,7 +257,7 @@ const madeBy = c => { const m = /\bcreates? (a|an|one|two|three|four|five|six|x|
 
 
 // vários decks: cada um com as suas opções; o aberto usa o contexto do App, os outros o mesmo cálculo sem os testes
-const OPT0 = { on: true, main: true, side: true, maybe: false, orig: false, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
+const OPT0 = { on: true, main: true, side: true, maybe: false, orig: false, shareAlts: true, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
 const keyOf = d => d.id || 'cur'
 const ctxOf = (data, d) => {
   const fmt = FORMAT[d.format] || FORMAT.casual, cmd = (d.commanders || []).map(n => data.byName.get(n)).filter(Boolean)
@@ -377,11 +380,38 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     sugCache.current.set(k, { d, n: r.sugN, c: cc, out })
     return [k, out]
   })), [all, opts, data, deck, ctx])
+  const [o, setO] = useState(loadPrint), [pdfBusy, setPdfBusy] = useState('')
+  const up = p => setO(x => { const n = { ...x, ...p }; try { localStorage.setItem('grimorio.print', JSON.stringify(n)) } catch { /* sem armazenamento */ } return n })
+  // alter arts da mesma carta noutros decks (o.altShare 'add' | 'replace'): carta -> as imagens próprias dos decks incluídos
+  const altMap = useMemo(() => {
+    const m = new Map()
+    if (!multi || !o.altShare || o.altShare === 'off') return m
+    for (const d of all) {
+      if (!({ ...OPT0, ...opts[keyOf(d)] }).on) continue
+      for (const [n, u] of Object.entries(d.art || {})) {
+        if (!own(u) || !(d.main?.[n] || d.side?.[n] || d.maybe?.[n] || d.commanders?.includes(n))) continue
+        m.set(n, [...new Set([...(m.get(n) || []), u])])
+      }
+    }
+    return m
+  }, [all, opts, multi, o.altShare])
   const secs = useMemo(() => all.filter(d => ({ ...OPT0, ...opts[keyOf(d)] }).on).map(d => {
     const k = keyOf(d), r = { ...OPT0, ...opts[k] }, tk = r.tok && toks[k] ? toks[k].filter(t => t.q > 0) : [], sg = sugs[k] || []
     // zona a zona (a mesma carta pode estar no mainboard e no sideboard): a chave de cada linha para as quantidades à mão
     const zone = (z, o) => proxyGroups(d, data, { main: false, side: false, maybe: false, ...o }).map(g => ({ ...g, zone: z, key: `${g.c.n}|${g.src || ''}`, fb: d.prints?.[g.c.n]?.id }))
     const zs = [...(r.main ? zone('main', { main: true }) : []), ...(r.side ? zone('side', { side: true }) : []), ...(r.maybe ? zone('maybe', { maybe: true }) : [])]
+    // partilha: cada deck com a carta leva também as alters dos outros decks ('add'), ou só as alters no lugar da sua arte
+    // ('replace'); exceções: o deck (r.shareAlts) e cartas (r.noShareCards); os básicos ficam de fora
+    if (altMap.size && r.shareAlts !== false) {
+      const no = new Set(r.noShareCards || [])
+      zs.splice(0, zs.length, ...zs.flatMap(g => {
+        const alts = altMap.get(g.c.n) || []
+        if (no.has(g.c.n) || /\bBasic\b/.test(g.c.t || '') || !alts.length) return [g]
+        const others = alts.filter(u => u !== g.src), mk = u => ({ ...g, src: u, zone: 'shared', key: `${g.c.n}|${u}|${g.zone}|shared` })
+        if (!others.length) return [g]
+        return o.altShare === 'replace' && !own(g.src) ? others.map(mk) : [g, ...others.map(mk)]
+      }))
+    }
     // r.orig: +1 cópia com a arte original (a edição escolhida, ou a normal) de cada carta com imagem própria / alter art
     const origs = r.orig ? [...new Map(zs.filter(g => own(g.src)).map(g => [g.c.n, { c: g.c, q: 1, src: g.fb || null, fb: g.fb, zone: 'orig', key: `${g.c.n}|orig` }])).values()] : []
     const base = [
@@ -392,9 +422,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
       ...sg.map(c => ({ c, q: 1, src: null, zone: 'sug', sug: true, key: `${c.n}|` }))].map(g => ({ ...g, qk: `${g.zone}|${g.key}`, q0: g.q }))
     const qty = r.qty || {}
     return { d, k, r, tk, sg, base, picked: Object.keys(qty).length > 0, groups: base.map(g => (g.qk in qty ? { ...g, q: qty[g.qk] } : g)).filter(g => g.q > 0) }
-  }), [all, opts, toks, sugs, data])
-  const [o, setO] = useState(loadPrint), [pdfBusy, setPdfBusy] = useState('')
-  const up = p => setO(x => { const n = { ...x, ...p }; try { localStorage.setItem('grimorio.print', JSON.stringify(n)) } catch { /* sem armazenamento */ } return n })
+  }), [all, opts, toks, sugs, data, altMap, o.altShare])
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [warn, setWarn] = useState(''), [copied, setCopied] = useState(false)
   const L = useMemo(() => layout(o), [o])
   const share = multi && o.share, newSheet = multi && o.newSheet
@@ -542,7 +570,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
             <b className="small">{tx('Em todos os decks:')}</b>
             {allChk('on', tx('Incluído'))}{allChk('main', tx('Mainboard'))}{allChk('side', tx('Sideboard'))}
             {all.some(d => Object.keys(d.maybe || {}).length) && allChk('maybe', 'Maybeboard')}
-            {allChk('orig', tx('+1 com a arte original'))}{allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
+            {allChk('orig', tx('+1 com a arte original'))}{altMap.size > 0 && allChk('shareAlts', tx('Alters de outros decks'))}{allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
           </div>
           <ul className="px-decks">{all.map(d => {
             const k = keyOf(d), r = optOf(k), s = secs.find(x => x.k === k)
@@ -559,6 +587,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
                   {Object.keys(d.maybe || {}).length > 0 && <label className="chk small"><input type="checkbox" checked={r.maybe} onChange={e => setOpt(k, { maybe: e.target.checked })} /> Maybeboard</label>}
                   <label className="chk small"><input type="checkbox" checked={r.tok} onChange={e => { setOpt(k, { tok: e.target.checked }); setTokErr('') }} /> {tx('Tokens')}</label>
                   {Object.keys(d.art || {}).length > 0 && <label className="chk small" title={tx('Por cada carta com imagem própria (alter art), mais uma cópia com a arte original da edição')}><input type="checkbox" checked={r.orig} onChange={e => setOpt(k, { orig: e.target.checked })} /> {tx('+1 com a arte original')}</label>}
+                  {altMap.size > 0 && <label className="chk small" title={tx('Junta (ou põe no lugar) as alter arts que os outros decks têm para as mesmas cartas')}><input type="checkbox" checked={r.shareAlts !== false} onChange={e => setOpt(k, { shareAlts: e.target.checked })} /> {tx('Alters de outros decks')}</label>}
                   <label className="chk small"><input type="checkbox" checked={r.sug} onChange={e => setOpt(k, { sug: e.target.checked })} /> {tx('Sugestões')} {r.sug && sugN(k, r)}</label>
                   {s && <button className={`small px-pickbtn ${s.picked ? 'on' : ''}`} onClick={() => setPicking(k)} title={tx('Escolher as cartas e as cópias a imprimir')}>✎ {tx('Cartas')}{s.picked ? ' ✓' : ''}</button>}
                 </div>}
@@ -574,6 +603,8 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
 
         {multi && <section className="px-opt px-multi">
           <h4>{tx('Vários decks')}</h4>
+          <label><span>{tx('Alter arts da mesma carta noutros decks')}</span><select value={o.altShare || 'off'} onChange={e => up({ altShare: e.target.value })}>
+            <option value="off">{tx('Não')}</option><option value="add">{tx('Juntar: cada deck leva também uma cópia de cada alter dos outros')}</option><option value="replace">{tx('Substituir: a arte do deck (mesmo a original) dá lugar às alters')}</option></select></label>
           {[[false, tx('Otimizar folhas'), tx('Os decks seguem uns atrás dos outros, sem folhas meio vazias.')], [true, tx('Cada deck começa numa folha nova'), tx('Mais fácil de separar depois do corte, mas a última folha de cada deck pode ficar meio vazia.')]].map(([v, l, d]) => (
             <label key={l} className="chk small"><input type="radio" name="px-sheets" checked={!!o.newSheet === v} onChange={() => up({ newSheet: v })} /> <span><b>{l}</b> <span className="muted">· {d}</span></span></label>))}
           <label className="chk small"><input type="checkbox" checked={o.deckNames} onChange={e => up({ deckNames: e.target.checked })} /> {tx('Nome do deck na folha (na margem de cima)')}</label>
@@ -655,7 +686,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
             </div>
           </div>
         </section>
-        {picking && secs.find(x => x.k === picking) && <CardPick sec={secs.find(x => x.k === picking)} setQty={q => setOpt(picking, { qty: q })} setTok={m => setOpt(picking, { tokArt: m })} onClose={() => setPicking(null)} />}
+        {picking && secs.find(x => x.k === picking) && <CardPick sec={secs.find(x => x.k === picking)} setQty={q => setOpt(picking, { qty: q })} setTok={m => setOpt(picking, { tokArt: m })} setNoShare={l => setOpt(picking, { noShareCards: l })} onClose={() => setPicking(null)} />}
         {warn && <p className="small warn-t">{warn}</p>}
         {err && <p className="small bad-t">{err}</p>}
       </div>
