@@ -257,7 +257,7 @@ const madeBy = c => { const m = /\bcreates? (a|an|one|two|three|four|five|six|x|
 
 
 // vários decks: cada um com as suas opções; o aberto usa o contexto do App, os outros o mesmo cálculo sem os testes
-const OPT0 = { on: true, main: true, side: true, maybe: false, orig: false, shareAlts: true, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
+const OPT0 = { on: true, main: true, side: true, maybe: false, orig: false, shareAlts: true, giveAlts: true, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
 const keyOf = d => d.id || 'cur'
 const ctxOf = (data, d) => {
   const fmt = FORMAT[d.format] || FORMAT.casual, cmd = (d.commanders || []).map(n => data.byName.get(n)).filter(Boolean)
@@ -387,7 +387,8 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     const m = new Map()
     if (!multi || !o.altShare || o.altShare === 'off') return m
     for (const d of all) {
-      if (!({ ...OPT0, ...opts[keyOf(d)] }).on) continue
+      const rd = { ...OPT0, ...opts[keyOf(d)] }
+      if (!rd.on || rd.giveAlts === false) continue  // «não dá as suas alters aos outros decks»
       for (const [n, u] of Object.entries(d.art || {})) {
         if (!own(u) || !(d.main?.[n] || d.side?.[n] || d.maybe?.[n] || d.commanders?.includes(n))) continue
         m.set(n, [...new Set([...(m.get(n) || []), u])])
@@ -570,7 +571,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
             <b className="small">{tx('Em todos os decks:')}</b>
             {allChk('on', tx('Incluído'))}{allChk('main', tx('Mainboard'))}{allChk('side', tx('Sideboard'))}
             {all.some(d => Object.keys(d.maybe || {}).length) && allChk('maybe', 'Maybeboard')}
-            {allChk('orig', tx('+1 com a arte original'))}{altMap.size > 0 && allChk('shareAlts', tx('Alters de outros decks'))}{allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
+            {allChk('orig', tx('+1 com a arte original'))}{multi && o.altShare && o.altShare !== 'off' && <>{allChk('shareAlts', tx('Aceita alters de outros decks'))}{allChk('giveAlts', tx('Dá as suas alters aos outros decks'))}</>}{allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
           </div>
           <ul className="px-decks">{all.map(d => {
             const k = keyOf(d), r = optOf(k), s = secs.find(x => x.k === k)
@@ -587,7 +588,9 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
                   {Object.keys(d.maybe || {}).length > 0 && <label className="chk small"><input type="checkbox" checked={r.maybe} onChange={e => setOpt(k, { maybe: e.target.checked })} /> Maybeboard</label>}
                   <label className="chk small"><input type="checkbox" checked={r.tok} onChange={e => { setOpt(k, { tok: e.target.checked }); setTokErr('') }} /> {tx('Tokens')}</label>
                   {Object.keys(d.art || {}).length > 0 && <label className="chk small" title={tx('Por cada carta com imagem própria (alter art), mais uma cópia com a arte original da edição')}><input type="checkbox" checked={r.orig} onChange={e => setOpt(k, { orig: e.target.checked })} /> {tx('+1 com a arte original')}</label>}
-                  {altMap.size > 0 && <label className="chk small" title={tx('Junta (ou põe no lugar) as alter arts que os outros decks têm para as mesmas cartas')}><input type="checkbox" checked={r.shareAlts !== false} onChange={e => setOpt(k, { shareAlts: e.target.checked })} /> {tx('Alters de outros decks')}</label>}
+                  {o.altShare && o.altShare !== 'off' && <>
+                    <label className="chk small" title={tx('Desligado, este deck não recebe as alters dos outros (mas as dele continuam a ir para os outros decks)')}><input type="checkbox" checked={r.shareAlts !== false} onChange={e => setOpt(k, { shareAlts: e.target.checked })} /> {tx('Aceita alters de outros decks')}</label>
+                    {Object.keys(d.art || {}).length > 0 && <label className="chk small" title={tx('Desligado, as alters deste deck não passam para os outros decks')}><input type="checkbox" checked={r.giveAlts !== false} onChange={e => setOpt(k, { giveAlts: e.target.checked })} /> {tx('Dá as suas alters aos outros decks')}</label>}</>}
                   <label className="chk small"><input type="checkbox" checked={r.sug} onChange={e => setOpt(k, { sug: e.target.checked })} /> {tx('Sugestões')} {r.sug && sugN(k, r)}</label>
                   {s && <button className={`small px-pickbtn ${s.picked ? 'on' : ''}`} onClick={() => setPicking(k)} title={tx('Escolher as cartas e as cópias a imprimir')}>✎ {tx('Cartas')}{s.picked ? ' ✓' : ''}</button>}
                 </div>}
