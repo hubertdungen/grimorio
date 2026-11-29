@@ -3869,6 +3869,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Imprime só as cartas que se veem (pesquisa e tipos), com as cópias do deck; as outras ficam a 0": "Prints only the cards you can see (search and types), with the deck's copies; the rest go to 0",
+  "Só estas": "Only these",
   "Troca e guarda a que sai no maybeboard": "Swaps and keeps the card going out in the maybeboard",
   "Trocar (a outra para o maybeboard)": "Swap (other one to maybeboard)",
   "Junta sem tirar nenhuma: o deck fica com cartas a mais": "Adds without cutting: the deck goes over its size",

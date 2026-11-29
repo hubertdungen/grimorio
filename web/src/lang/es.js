@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "Imprime só as cartas que se veem (pesquisa e tipos), com as cópias do deck; as outras ficam a 0": "Imprime solo las cartas visibles (búsqueda y tipos), con las copias del mazo; las demás quedan a 0",
+  "Só estas": "Solo estas",
   "Troca e guarda a que sai no maybeboard": "Cambia y guarda la que sale en el maybeboard",
   "Trocar (a outra para o maybeboard)": "Cambiar (la otra al maybeboard)",
   "Junta sem tirar nenhuma: o deck fica com cartas a mais": "Añade sin quitar ninguna: el mazo queda con cartas de más",

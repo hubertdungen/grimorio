@@ -144,6 +144,7 @@ function CardPick({ sec, setQty, onClose: close0 }) {
   const qq = q.trim().toLowerCase(), rows = sec.base.filter(g => (!qq || g.c.n.toLowerCase().includes(qq)) && (!types.length || tyOf(g).some(t => types.includes(t))))
   const all0 = () => { const n = { ...qty }; rows.forEach(g => delete n[g.qk]); setQty(n) }
   const none = () => setQty({ ...qty, ...Object.fromEntries(rows.map(g => [g.qk, 0])) })
+  const only = () => { const vis = new Set(rows.map(g => g.qk)); setQty(Object.fromEntries(sec.base.filter(g => !vis.has(g.qk)).map(g => [g.qk, 0]))) }  // só as que se veem, como no deck
   const total = sec.base.reduce((a, g) => a + cur(g), 0), zl = ZL()
   return createPortal(
     <div className="modal-bg px-pick-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -151,7 +152,7 @@ function CardPick({ sec, setQty, onClose: close0 }) {
         <header className="cl-top"><h3>✎ {tx('Cartas a imprimir')} <small className="muted">{sec.d.name}</small></h3><button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button></header>
         <div className="px-pick-bar">
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={tx('Procurar carta…')} aria-label={tx('Procurar carta…')} />
-          <button className="small" onClick={all0}>{tx('Todas (como no deck)')}</button><button className="small" onClick={none}>{tx('Nenhuma')}</button>
+          <button className="small" onClick={all0}>{tx('Todas (como no deck)')}</button><button className="small" onClick={none}>{tx('Nenhuma')}</button>{(qq || types.length > 0) && <button className="small" onClick={only} title={tx('Imprime só as cartas que se veem (pesquisa e tipos), com as cópias do deck; as outras ficam a 0')}>{tx('Só estas')}</button>}
           <span className="seg px-pick-view" role="group">
             <button className={grid ? '' : 'on'} onClick={() => setGrid(false)} aria-pressed={!grid}>☰ {tx('Lista')}</button>
             <button className={grid ? 'on' : ''} onClick={() => setGrid(true)} aria-pressed={grid}>▦ {tx('Grelha')}</button>
