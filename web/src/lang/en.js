@@ -3869,6 +3869,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "A margem da carta em espelho, nítida (sem desfoque)": "The card's border mirrored, sharp (no blur)",
   "Continuar o PDF ({a} de {b} já prontas)": "Continue the PDF ({a} of {b} ready)",
   "faltam ~{m} min": "~{m} min left",
   "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "Couldn't load {n} image: {l}|Couldn't load {n} images: {l}",

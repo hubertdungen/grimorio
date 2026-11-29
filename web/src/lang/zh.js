@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "A margem da carta em espelho, nítida (sem desfoque)": "卡牌边缘镜像，清晰（不模糊）",
   "Continuar o PDF ({a} de {b} já prontas)": "继续生成 PDF（已完成 {a}/{b}）",
   "faltam ~{m} min": "还剩约 {m} 分钟",
   "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "无法加载 {n} 张图片：{l}|无法加载 {n} 张图片：{l}",

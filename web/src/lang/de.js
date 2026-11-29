@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "A margem da carta em espelho, nítida (sem desfoque)": "Kartenrand gespiegelt, scharf (ohne Weichzeichnung)",
   "Continuar o PDF ({a} de {b} já prontas)": "PDF fortsetzen ({a} von {b} fertig)",
   "faltam ~{m} min": "noch ~{m} Min.",
   "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "{n} Bild konnte nicht geladen werden: {l}|{n} Bilder konnten nicht geladen werden: {l}",

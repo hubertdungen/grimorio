@@ -53,9 +53,9 @@ async function renderCard(url, o, L, onUp) {
   const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'
   x.fillStyle = o.bleedFill === 'black' ? '#000' : o.bleedFill === 'color' ? o.bleedColor : edgeColor(im)
   x.fillRect(0, 0, cv.width, cv.height)
-  if (o.bleedFill === 'mirror' && b) {
+  if ((o.bleedFill === 'mirror' || o.bleedFill === 'mirrorSharp') && b) {
     const [iw, ih] = dims(im), bx = Math.max(1, Math.round(b * iw / w)), by = Math.max(1, Math.round(b * ih / h))
-    x.save(); x.filter = `blur(${Math.max(2, Math.round(b / 4))}px)`  // o bleed é cortado: desfocado o bastante para não se ler texto refletido
+    x.save(); x.filter = o.bleedFill === 'mirrorSharp' ? 'none' : `blur(${Math.max(2, Math.round(b / 4))}px)`  // o bleed é cortado: desfocado o bastante para não se ler texto refletido
     const side = (sx, sy, sw, sh, dx, dy, dw, dh, fx, fy) => { x.save(); x.translate(dx + (fx < 0 ? dw : 0), dy + (fy < 0 ? dh : 0)); x.scale(fx, fy); x.drawImage(im, sx, sy, sw, sh, 0, 0, dw, dh); x.restore() }
     side(0, 0, iw, by, b, 0, w, b, 1, -1); side(0, ih - by, iw, by, b, b + h, w, b, 1, -1)
     side(0, 0, bx, ih, 0, b, b, h, -1, 1); side(iw - bx, 0, bx, ih, b + w, b, b, h, -1, 1)
@@ -684,7 +684,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
                 <option value="off">{tx('Desligado (sempre a cor escolhida)')}</option><option value="some">{tx('Algum (cinzentos)')}</option><option value="strong">{tx('Bastante (do preto ao branco)')}</option></select></label>}
               {(o.guides === 'lines' || o.guides === 'margins' || o.guides === 'crosses' || o.guides === 'crossesShort') && <label className="chk small"><input type="checkbox" checked={o.individual !== false} onChange={e => up({ individual: e.target.checked })} /> {tx('Corte individual para cada carta (linhas nos dois lados de cada espaço)')}</label>}
               <Num label={tx('Bleed')} v={o.bleed} unit={o.unit} set={v => up({ bleed: v })} />
-              {o.bleed > 0 && <label><span>{tx('Bleed com')}</span><select value={o.bleedFill} onChange={e => up({ bleedFill: e.target.value })}><option value="mirror">{tx('A margem da carta em espelho (sem riscas)')}</option><option value="replicate">{tx('A margem da carta esticada (inteligente)')}</option><option value="black">{tx('Preto')}</option><option value="color">{tx('Uma cor à escolha')}</option></select></label>}
+              {o.bleed > 0 && <label><span>{tx('Bleed com')}</span><select value={o.bleedFill} onChange={e => up({ bleedFill: e.target.value })}><option value="mirror">{tx('A margem da carta em espelho (sem riscas)')}</option><option value="mirrorSharp">{tx('A margem da carta em espelho, nítida (sem desfoque)')}</option><option value="replicate">{tx('A margem da carta esticada (inteligente)')}</option><option value="black">{tx('Preto')}</option><option value="color">{tx('Uma cor à escolha')}</option></select></label>}
               {o.bleed > 0 && o.bleedFill === 'color' && <label><span>{tx('Cor do bleed')}</span><input type="color" value={o.bleedColor} onChange={e => up({ bleedColor: e.target.value })} /></label>}
               <label className="chk small"><input type="checkbox" checked={o.fillCorners} onChange={e => up({ fillCorners: e.target.checked })} /> {tx('Preencher os cantos redondos')}</label>
               {(o.gap[0] > 0 || o.gap[1] > 0) && <label><span>{tx('Pintar entre cartas')}</span><select value={o.gapFill || 'off'} onChange={e => up({ gapFill: e.target.value })} title={tx('Onde se cruzam os cantos de 4 cartas o bleed esticado de cada uma não combina; uma cor lisa deixa o corte limpo.')}>
