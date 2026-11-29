@@ -127,6 +127,52 @@ function Preview({ L, o, slots, labels }) {
   )
 }
 
+// 🔍 a folha em grande, desenhada como no PDF (imagens reais com o bleed, espaço pintado e guias), com zoom; as imagens
+// ficam em PDF_CACHE (o PDF aproveita-as). Com a IA a ampliar, a vista usa a imagem sem IA, se a ampliada ainda não existir
+const PX = 6  // píxeis por mm (A3 deitado: 2520 px)
+function BigSheet({ L, o, slots, title, onClose }) {
+  const cv = useRef(null), [zoom, setZoom] = useState(1), [left, setLeft] = useState(slots.filter(Boolean).length)
+  useEffect(() => {
+    let ok = true
+    ;(async () => {
+      const c = cv.current, x = c.getContext('2d'); c.width = Math.round(L.W * PX); c.height = Math.round(L.H * PX)
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height)
+      const sig = pdfSig(o, L), o0 = { ...o, upAI: false }, sig0 = pdfSig(o0, L)
+      for (let i = 0; i < L.cells.length && ok; i++) {
+        const sl = slots[i], k = L.cells[i]
+        if (!sl) continue
+        let im = PDF_CACHE.get(`${sig}|${sl.front}`) || PDF_CACHE.get(`${sig0}|${sl.front}`)
+        if (!im) { try { im = await renderCard(fetchable(sl.front), o0, L, () => {}); PDF_CACHE.set(`${sig0}|${sl.front}`, im) } catch { im = null } }
+        if (!ok) return
+        setLeft(n => n - 1)
+        if (!im) continue
+        const bm = await createImageBitmap(new Blob([im.bytes], { type: 'image/jpeg' })), [l, t, r, b] = k.clip
+        x.save(); x.beginPath(); x.rect(l * PX, t * PX, (r - l) * PX, (b - t) * PX); x.clip()
+        x.drawImage(bm, (k.x - L.b) * PX, (k.y - L.b) * PX, (L.cw + 2 * L.b) * PX, (L.ch + 2 * L.b) * PX); x.restore()
+      }
+      if (!ok) return
+      x.fillStyle = o.gapColor || '#000'
+      for (const [gx, gy, w, h] of gapRects(L, o)) x.fillRect(gx * PX, gy * PX, w * PX, h * PX)
+      x.strokeStyle = o.guideColor; x.lineWidth = Math.max(1, (o.guideWidth || 0.2) * PX)
+      for (const [a, b, c2, d] of guides(L, o.guides, o.individual !== false, o.markLen ?? 3)) { x.beginPath(); x.moveTo(a * PX, b * PX); x.lineTo(c2 * PX, d * PX); x.stroke() }
+    })()
+    return () => { ok = false }
+  }, [L, o, slots])
+  useEffect(() => { const k = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true) }, [onClose])
+  return createPortal(
+    <div className="modal-bg px-big-bg" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="modal px-big" role="dialog" aria-label={tx('Folha em grande')}>
+        <header className="cl-top"><h3>🔍 {title}</h3>
+          <span className="row-btns">{left > 0 && <small className="muted">{tx('A desenhar… faltam {n}', { n: left })}</small>}
+            <button className="small" onClick={() => setZoom(z => Math.max(1, z / 1.5))} aria-label="−">−</button><b className="small">{Math.round(zoom * 100)}%</b>
+            <button className="small" onClick={() => setZoom(z => Math.min(8, z * 1.5))} aria-label="+">+</button>
+            <button className="small" onClick={() => setZoom(1)}>{tx('Ajustar')}</button>
+            <button className="close" onClick={onClose} aria-label={tx('Fechar')}>×</button></span></header>
+        <div className="px-big-view"><canvas ref={cv} style={{ width: `${zoom * 100}%` }} onClick={() => setZoom(z => (z >= 3 ? 1 : z * 2))} /></div>
+      </div>
+    </div>, document.body)
+}
+
 // 🧮 Custo estimado da impressão: preço por imagem (à mão), verso opcional, recorte por carta e preço por folha opcionais;
 // os valores ficam neste browser
 const COST0 = { img: '', back: true, cut: '', sheet: '', cur: '€' }
@@ -478,7 +524,8 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
   const labelsOf = p => (multi && o.deckNames && pack.sheets[p] ? sheetLabels(L, `${pack.sheets[p].map(i => names[i]).join(' · ')} — ${p + 1}/${sheets}`,
     o.deckTags ? slots.slice(p * L.per, (p + 1) * L.per).map(s => s && s.decks.map(i => names[i]).join(' + ')) : null) : [])
   const base = fileBase(secs.map(s => s.d))
-  const stopPdf = useRef(false)
+  const stopPdf = useRef(false), [big, setBig] = useState(false)
+  const pageSlots = useMemo(() => slots.slice(pg * L.per, (pg + 1) * L.per), [slots, pg, L.per])  // estável: a vista grande não recomeça a cada render
   const pdfUrls = useMemo(() => [...new Set(slots.filter(Boolean).flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], [slots, o.duplex])
   const pdfReady = useMemo(() => { const sig = pdfSig(o, L); return pdfUrls.filter(u => PDF_CACHE.has(`${sig}|${u}`)).length }, [pdfUrls, o, L, pdfBusy])  // eslint-disable-line react-hooks/exhaustive-deps
   const makePdf = async () => {
@@ -719,12 +766,14 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
               </details>
             </div>
             <div className="pview">
-              <Preview {...{ L, o, slots: slots.slice(pg * L.per, (pg + 1) * L.per), labels: labelsOf(pg) }} />
+              <button type="button" className="px-prevbtn" onClick={() => setBig(true)} title={tx('Ver esta folha em grande, como vai sair')}><Preview {...{ L, o, slots: slots.slice(pg * L.per, (pg + 1) * L.per), labels: labelsOf(pg) }} /><span className="px-prevzoom">🔍 {tx('Ver em grande')}</span></button>
+              {big && <BigSheet L={L} o={o} slots={pageSlots} title={tx('Folha {p} de {n}', { p: pg + 1, n: sheets })} onClose={() => setBig(false)} />}
               {sheets > 1 && <div className="ppager"><button className="link" disabled={!pg} onClick={() => setPg(pg - 1)} aria-label={tx('Folha anterior')}>‹</button> <span className="small">{tx('Folha {a} de {b}', { a: pg + 1, b: sheets })}</span> <button className="link" disabled={pg >= sheets - 1} onClick={() => setPg(pg + 1)} aria-label={tx('Folha seguinte')}>›</button></div>}
               <p className="small">{L.per ? tx('{n} por folha ({c}×{r}) · {s} folha|{n} por folha ({c}×{r}) · {s} folhas', { n: L.per, c: L.cols, r: L.rows, s: sheets }) : <span className="bad-t">{tx('A carta não cabe na folha com estas margens.')}</span>}{o.duplex && L.per ? ` · ${tx('frente e verso')}` : ''}</p>
               {L.warn.includes('bleed') && <p className="muted small">{tx('Entre cartas o bleed fica com metade do espaço ({v}), para não tapar a vizinha; por fora fica o bleed inteiro.', { v: `${+(Math.min(o.bleed, Math.min(o.gap[0], o.gap[1]) / 2) / UNITS[o.unit]).toFixed(3)} ${o.unit}` })}</p>}
               <span className="row-btns"><button className="primary" disabled={!!pdfBusy || !L.per || !slots.length} onClick={makePdf}>⬇ {pdfBusy || (pdfReady > 0 && pdfReady < pdfUrls.length ? tx('Continuar o PDF ({a} de {b} já prontas)', { a: pdfReady, b: pdfUrls.length }) : tx('Gerar PDF'))}</button>
-                {pdfBusy && <button onClick={() => { stopPdf.current = true }}>⏹ {tx('Parar')}</button>}</span>
+                {pdfBusy && <button onClick={() => { stopPdf.current = true }}>⏹ {tx('Parar')}</button>}
+                {!pdfBusy && pdfReady > 0 && <button onClick={() => { PDF_CACHE.clear(); setWarn(tx('As imagens preparadas foram apagadas: o próximo PDF começa do zero.')) }} title={tx('Apaga as imagens já preparadas e começa o PDF do zero')}>↺ {tx('Recomeçar')}</button>}</span>
               {pdfBusy && o.upAI && <p className="muted small">{tx('Corre no teu browser: com «Ampliar com IA» e mais de 300 dpi quase todas as cartas passam pela IA, uma a uma (lento). Para ir depressa, 300 dpi ou sem IA.')}</p>}
               <CostCalc n={total} sheets={sheets} duplex={o.duplex} />
             </div>
