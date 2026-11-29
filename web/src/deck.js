@@ -56,17 +56,27 @@ export function parseList(text, data) {
   let zone = 'main'
   for (let raw of text.split(/\r?\n/)) {
     let line = raw.trim()
-    if (!line || line.startsWith('#') || line.startsWith('//')) {
+    if (!line || line.startsWith('#')) {
       if (!line && zone === 'cmdhdr') zone = 'main'
       continue
     }
-    const hdr = line.toLowerCase().replace(/[:\s]+$/, '')
+    // «// Maybeboard» (MTGA, listas dos proxies) também é cabeçalho; os outros comentários «//» ignoram-se
+    const hdr = line.toLowerCase().replace(/^\/\/\s*/, '').replace(/[:\s]+$/, '')
     if (/^(commander|comandante|commanders)( \(\d+\))?$/.test(hdr)) { zone = 'cmdhdr'; continue }
     if (/^(deck|main|maindeck|mainboard|baralho)( \(\d+\))?$/.test(hdr)) { zone = 'main'; continue }
     if (/^(sideboard|side|banquinho)( \(\d+\))?$/.test(hdr)) { zone = 'side'; continue }
     if (/^(maybeboard|maybe|considering)( \(\d+\))?$/.test(hdr)) { zone = 'maybe'; continue }
     if (/^(companion|tokens?)( \(\d+\))?$/.test(hdr)) { zone = 'skip'; continue }
+    if (line.startsWith('//')) continue
     let z = zone
+    // a zona no fim da linha à Archidekt: «… [Maybeboard{noDeck}]», «[Sideboard]», «[Commander{top}]»; *CMDR* do TappedOut
+    const tag = line.match(/\s+\[([^\]]*)\]\s*$/)
+    if (tag) {
+      line = line.slice(0, tag.index).trim()
+      const t = tag[1].toLowerCase()
+      if (/^(maybeboard|considering)/.test(t)) z = 'maybe'; else if (/^sideboard/.test(t)) z = 'side'; else if (/^commander/.test(t)) z = 'cmdhdr'
+    }
+    if (/\s\*CMDR\*$/i.test(line)) { z = 'cmdhdr'; line = line.replace(/\s+\*CMDR\*$/i, '') }
     if (/^sb:\s*/i.test(line)) { z = 'side'; line = line.replace(/^sb:\s*/i, '') }
     const m = line.match(/^(\d+)\s*x?\s+(.+)$/i)
     let q = 1, name = line
