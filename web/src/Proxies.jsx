@@ -52,7 +52,7 @@ async function renderCard(url, o, L, onUp) {
   x.fillRect(0, 0, cv.width, cv.height)
   if (o.bleedFill === 'mirror' && b) {
     const [iw, ih] = dims(im), bx = Math.max(1, Math.round(b * iw / w)), by = Math.max(1, Math.round(b * ih / h))
-    x.save(); x.filter = 'blur(1.5px)'
+    x.save(); x.filter = `blur(${Math.max(2, Math.round(b / 4))}px)`  // o bleed é cortado: desfocado o bastante para não se ler texto refletido
     const side = (sx, sy, sw, sh, dx, dy, dw, dh, fx, fy) => { x.save(); x.translate(dx + (fx < 0 ? dw : 0), dy + (fy < 0 ? dh : 0)); x.scale(fx, fy); x.drawImage(im, sx, sy, sw, sh, 0, 0, dw, dh); x.restore() }
     side(0, 0, iw, by, b, 0, w, b, 1, -1); side(0, ih - by, iw, by, b, b + h, w, b, 1, -1)
     side(0, 0, bx, ih, 0, b, b, h, -1, 1); side(iw - bx, 0, bx, ih, b + w, b, b, h, -1, 1)
