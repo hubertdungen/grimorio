@@ -3869,6 +3869,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "faltam ~{m} min": "~{m} min left",
+  "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "Couldn't load {n} image: {l}|Couldn't load {n} images: {l}",
   "Dá as suas alters aos outros decks": "Gives its alters to other decks",
   "Desligado, as alters deste deck não passam para os outros decks": "Off: this deck's alters don't go to the other decks",
   "Aceita alters de outros decks": "Accepts alters from other decks",

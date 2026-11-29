@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "faltam ~{m} min": "quedan ~{m} min",
+  "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "No pude cargar {n} imagen: {l}|No pude cargar {n} imágenes: {l}",
   "Dá as suas alters aos outros decks": "Da sus alters a otros mazos",
   "Desligado, as alters deste deck não passam para os outros decks": "Desactivado: las alters de este mazo no pasan a los otros mazos",
   "Aceita alters de outros decks": "Acepta alters de otros mazos",

@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "faltam ~{m} min": "还剩约 {m} 分钟",
+  "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "无法加载 {n} 张图片：{l}|无法加载 {n} 张图片：{l}",
   "Dá as suas alters aos outros decks": "把自己的改图给其他套牌",
   "Desligado, as alters deste deck não passam para os outros decks": "关闭时，本套牌的改图不会给其他套牌",
   "Aceita alters de outros decks": "接受其他套牌的改图",

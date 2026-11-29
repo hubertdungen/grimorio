@@ -25,7 +25,10 @@ const urlOf = (g, size, back = false) => (back ? (g.c.df && !own(g.src) ? img(g.
 // cada arte numa imagem com o bleed à volta (300 ppp): preto, uma cor, ou a margem da carta esticada para fora
 // (a cor de fundo é a mediana da margem, para os cantos redondos e as pontas das tiras)
 const DPI = 300  // resolução por omissão das cartas no PDF (o.dpi: 300/450/600)
-const loadImg = url => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url })
+const loadImg = (url, ms = 45000) => new Promise((res, rej) => {
+  const i = new Image(), t = setTimeout(() => { i.src = ''; rej(new Error('timeout')) }, ms)
+  i.crossOrigin = 'anonymous'; i.onload = () => { clearTimeout(t); res(i) }; i.onerror = e => { clearTimeout(t); rej(e) }; i.src = url
+})
 const dims = im => [im.naturalWidth || im.width, im.naturalHeight || im.height]  // <img> ou canvas (ampliado)
 function edgeColor(im) {
   const [iw, ih] = dims(im), cv = document.createElement('canvas')
@@ -467,18 +470,32 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     let missed = 0, ups = 0
     stopPdf.current = false
     const up1 = () => { ups++ }
-    try {
-      for (const u of urls) {
-        if (stopPdf.current) { setWarn(tx('PDF interrompido.')); return }
-        setPdfBusy(tx('A preparar as imagens… {a}/{b}', { a: images.length + 1, b: urls.length }))
-        let im
-        try { im = await renderCard(fetchable(u), o, L, up1) } catch {
-          const sl = real.find(x => x.front === u), fb = sl && img(sl.g.c, 'png', false, sl.g.fb)  // imagem própria que não vem: a arte normal
-          if (!fb || fb === u) throw new Error(tx('Não consegui carregar a imagem de {c}.', { c: sl?.g.c.n || u }))
-          im = await renderCard(fb, o, L, up1); missed++
-        }
-        idx.set(u, images.length); images.push(im)
+    const t0 = Date.now(), fails = []
+    // 1 tentativa + 2 novas (1,5 s e 4 s depois): uma imagem que não vem já não pendura o PDF
+    const tryRender = async u => { for (let k = 0; ; k++) { try { return await renderCard(fetchable(u), o, L, up1) } catch (e) { if (k >= 2 || stopPdf.current) throw e; await new Promise(r => setTimeout(r, k ? 4000 : 1500)) } } }
+    const one = async u => {
+      try { return await tryRender(u) } catch {
+        const sl = real.find(x => x.front === u), fb = sl && img(sl.g.c, 'png', false, sl.g.fb)  // imagem própria que não vem: a arte normal
+        if (fb && fb !== u) { try { const im = await tryRender(fb); missed++; return im } catch { /* abaixo */ } }
+        fails.push(sl?.g.c.n || u); return null
       }
+    }
+    try {
+      // em paralelo (4; com a IA a ampliar, 1: pesa no CPU/GPU) e pela ordem; o progresso diz quanto falta
+      const conc = o.upAI ? 1 : 4, res = new Array(urls.length)
+      let next = 0, done = 0
+      const worker = async () => {
+        while (next < urls.length && !stopPdf.current) {
+          const i = next++
+          res[i] = await one(urls[i]); done++
+          const left = done ? Math.round(((Date.now() - t0) / done) * (urls.length - done) / 60000) : 0
+          setPdfBusy(tx('A preparar as imagens… {a}/{b}', { a: done, b: urls.length }) + (done > 3 && left > 0 ? ` · ${tx('faltam ~{m} min', { m: left })}` : ''))
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(conc, urls.length) }, worker))
+      if (stopPdf.current) { setWarn(tx('PDF interrompido.')); return }
+      if (fails.length) throw new Error(tx('Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}', { n: fails.length, l: fails.slice(0, 5).join(', ') + (fails.length > 5 ? '…' : '') }))
+      urls.forEach((u, i) => { idx.set(u, images.length); images.push(res[i]) })
       setPdfBusy(tx('A montar o PDF…'))
       // o fundo por baixo de um ponto da folha: espaço pintado, a carta (amostra da imagem com o bleed) ou o papel
       const gr = gapRects(L, o), gcol = [1, 3, 5].map(k => parseInt((o.gapColor || '#000000').slice(k, k + 2), 16) / 255)
@@ -501,7 +518,10 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
       a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = `${base} - proxies.pdf`; a.click()
       if (ups) setWarn(tx('{n} imagem com pouca resolução foi ampliada com IA.|{n} imagens com pouca resolução foram ampliadas com IA.', { n: ups }) + (missed ? ' ' : ''))
       if (missed) setWarn(w => w + tx('{n} imagem própria não veio e ficou a arte normal.|{n} imagens próprias não vieram e ficou a arte normal.', { n: missed }))
-    } catch (e) { setErr(e.message) } finally { setPdfBusy('') }
+    } catch (e) {
+      setErr(e.message)
+      fetch('/api/clienterr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ msg: `PDF dos proxies: ${e.message}`, stack: String(e.stack || '').slice(0, 2000), url: location.href }) }).catch(() => {})
+    } finally { setPdfBusy('') }
   }
   const zip = async () => {
     // partilhadas: tudo numa pasta, cada arte uma vez; senão uma pasta por deck (com um deck só, como sempre)

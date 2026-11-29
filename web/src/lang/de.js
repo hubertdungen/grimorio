@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "faltam ~{m} min": "noch ~{m} Min.",
+  "Não consegui carregar {n} imagem: {l}|Não consegui carregar {n} imagens: {l}": "{n} Bild konnte nicht geladen werden: {l}|{n} Bilder konnten nicht geladen werden: {l}",
   "Dá as suas alters aos outros decks": "Gibt seine Alters an andere Decks",
   "Desligado, as alters deste deck não passam para os outros decks": "Aus: Die Alters dieses Decks gehen nicht an andere Decks",
   "Aceita alters de outros decks": "Nimmt Alters aus anderen Decks an",
