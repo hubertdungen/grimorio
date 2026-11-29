@@ -138,7 +138,7 @@ function CostCalc({ n, sheets, duplex }) {
 }
 
 // ✎ Escolher as cartas de um deck: só as das zonas marcadas, já com as cópias do deck; − / + por carta, todas, nenhuma
-const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard', alt: tx('Arte extra'), tok: tx('Token'), sug: tx('Sugestão') })
+const ZL = () => ({ main: tx('Mainboard'), side: 'Sideboard', maybe: 'Maybeboard', alt: tx('Arte extra'), orig: tx('Arte original'), tok: tx('Token'), sug: tx('Sugestão') })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function CardPick({ sec, setQty, onClose: close0 }) {
   const onClose = () => { hideCardPeek(); close0() }
@@ -227,7 +227,7 @@ const madeBy = c => { const m = /\bcreates? (a|an|one|two|three|four|five|six|x|
 
 
 // vários decks: cada um com as suas opções; o aberto usa o contexto do App, os outros o mesmo cálculo sem os testes
-const OPT0 = { on: true, main: true, side: true, maybe: false, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
+const OPT0 = { on: true, main: true, side: true, maybe: false, orig: false, tok: false, sug: false, sugN: 10, alts: {}, qty: {} }  // qty: {zona|carta|arte: cópias} escolhidas à mão  // o que entra de cada deck; alts: {carta: [artes extra]}
 const keyOf = d => d.id || 'cur'
 const ctxOf = (data, d) => {
   const fmt = FORMAT[d.format] || FORMAT.casual, cmd = (d.commanders || []).map(n => data.byName.get(n)).filter(Boolean)
@@ -354,8 +354,11 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     const k = keyOf(d), r = { ...OPT0, ...opts[k] }, tk = r.tok && toks[k] ? toks[k].filter(t => t.q > 0) : [], sg = sugs[k] || []
     // zona a zona (a mesma carta pode estar no mainboard e no sideboard): a chave de cada linha para as quantidades à mão
     const zone = (z, o) => proxyGroups(d, data, { main: false, side: false, maybe: false, ...o }).map(g => ({ ...g, zone: z, key: `${g.c.n}|${g.src || ''}`, fb: d.prints?.[g.c.n]?.id }))
+    const zs = [...(r.main ? zone('main', { main: true }) : []), ...(r.side ? zone('side', { side: true }) : []), ...(r.maybe ? zone('maybe', { maybe: true }) : [])]
+    // r.orig: +1 cópia com a arte original (a edição escolhida, ou a normal) de cada carta com imagem própria / alter art
+    const origs = r.orig ? [...new Map(zs.filter(g => own(g.src)).map(g => [g.c.n, { c: g.c, q: 1, src: g.fb || null, fb: g.fb, zone: 'orig', key: `${g.c.n}|orig` }])).values()] : []
     const base = [
-      ...(r.main ? zone('main', { main: true }) : []), ...(r.side ? zone('side', { side: true }) : []), ...(r.maybe ? zone('maybe', { maybe: true }) : []),
+      ...zs, ...origs,
       // artes extra do comandante e dos sub-comandantes: uma cópia de cada, além da do deck
       ...(r.main ? Object.entries(r.alts || {}).flatMap(([n, l]) => { const c = data.byName.get(n); return c ? l.map(src => ({ c, q: 1, src, zone: 'alt', key: `${n}|${src}|alt`, alt: true })) : [] }) : []),
       ...tk.map(t => ({ c: { n: t.name, id: t.id, df: false }, q: t.q, src: null, zone: 'tok', token: true, key: `tok|${t.id}` })),
@@ -504,6 +507,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
           {tokErr && <p className="small bad-t">{tokErr}</p>}
           {secs[0] && <div className="row-btns"><button className="small" onClick={() => setPicking(k0)}>✎ {tx('Escolher as cartas')}{secs[0].picked ? ` · ${tx('à mão')}` : ''}</button></div>}
           {r0.main && <CmdAlts data={data} d={all[0]} alts={r0.alts || {}} setAlts={a => setOpt(k0, { alts: a })} />}
+          {Object.keys(all[0]?.art || {}).length > 0 && <label className="chk small"><input type="checkbox" checked={r0.orig} onChange={e => setOpt(k0, { orig: e.target.checked })} /> {tx('Incluir mais uma cópia com a arte original de cada carta com imagem própria (alter art)')}</label>}
           {(ctx || !deck) && <label className="chk small"><input type="checkbox" checked={r0.sug} onChange={e => setOpt(k0, { sug: e.target.checked })} /> {tx('Incluir sugestões do Grimório para testar')} {r0.sug && sugN(k0, r0)}</label>}
           {sugNames(k0)}
         </> : <>
@@ -511,7 +515,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
             <b className="small">{tx('Em todos os decks:')}</b>
             {allChk('on', tx('Incluído'))}{allChk('main', tx('Mainboard'))}{allChk('side', tx('Sideboard'))}
             {all.some(d => Object.keys(d.maybe || {}).length) && allChk('maybe', 'Maybeboard')}
-            {allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
+            {allChk('orig', tx('+1 com a arte original'))}{allChk('tok', tx('Tokens'))}{allChk('sug', tx('Sugestões'))}
           </div>
           <ul className="px-decks">{all.map(d => {
             const k = keyOf(d), r = optOf(k), s = secs.find(x => x.k === k)
@@ -527,6 +531,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
                   <label className="chk small"><input type="checkbox" checked={r.side} onChange={e => setOpt(k, { side: e.target.checked })} /> {tx('Sideboard')}</label>
                   {Object.keys(d.maybe || {}).length > 0 && <label className="chk small"><input type="checkbox" checked={r.maybe} onChange={e => setOpt(k, { maybe: e.target.checked })} /> Maybeboard</label>}
                   <label className="chk small"><input type="checkbox" checked={r.tok} onChange={e => { setOpt(k, { tok: e.target.checked }); setTokErr('') }} /> {tx('Tokens')}</label>
+                  {Object.keys(d.art || {}).length > 0 && <label className="chk small" title={tx('Por cada carta com imagem própria (alter art), mais uma cópia com a arte original da edição')}><input type="checkbox" checked={r.orig} onChange={e => setOpt(k, { orig: e.target.checked })} /> {tx('+1 com a arte original')}</label>}
                   <label className="chk small"><input type="checkbox" checked={r.sug} onChange={e => setOpt(k, { sug: e.target.checked })} /> {tx('Sugestões')} {r.sug && sugN(k, r)}</label>
                   {s && <button className={`small px-pickbtn ${s.picked ? 'on' : ''}`} onClick={() => setPicking(k)} title={tx('Escolher as cartas e as cópias a imprimir')}>✎ {tx('Cartas')}{s.picked ? ' ✓' : ''}</button>}
                 </div>}
