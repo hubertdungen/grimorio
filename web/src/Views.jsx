@@ -240,7 +240,8 @@ function ReinforcePanel({ data, deck, fmt, ctx, act, rq, recs, needs, deckStats,
                     </div>
                     <div className="row-btns">
                       {o && <button className="primary small" onClick={() => act.swap(a, { out: o.n, q: r.q })}>⇄ {tx('Trocar')}</button>}
-                      {(under || !o) && <button className={`small ${o ? '' : 'primary'}`} onClick={() => act.add(a, 'main', r.q)}>＋ {o ? tx('Só juntar') : tx('Juntar')}</button>}
+                      {o && <button className="small" onClick={() => { act.swap(a, { out: o.n, q: r.q }); act.add(o, 'maybe', r.q) }} title={tx('Troca e guarda a que sai no maybeboard')}>⇄ {tx('Trocar (a outra para o maybeboard)')}</button>}
+                      <button className={`small ${o ? '' : 'primary'}`} onClick={() => act.add(a, 'main', r.q)} title={o && !under ? tx('Junta sem tirar nenhuma: o deck fica com cartas a mais') : undefined}>＋ {o ? tx('Só juntar') : tx('Juntar')}</button>
                     </div>
                   </li>
                 ) })}</ul>}

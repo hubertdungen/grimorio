@@ -19,7 +19,8 @@ import { tx } from './i18n.js'
 import { useBackClose } from './backnav.js'
 
 const own = s => s && (s.startsWith('arts/') || s.startsWith('https:'))
-const urlOf = (g, size, back = false) => (back ? (g.c.df && !own(g.src) ? img(g.c, size, true, g.src) : null) : img(g.c, size, false, g.src))
+// g.back1: a face de trás de uma carta de duas faces como carta própria (sem frente e verso), logo a seguir à frente
+const urlOf = (g, size, back = false) => (back ? (g.c.df && !own(g.src) ? img(g.c, size, true, g.src) : null) : img(g.c, size, !!g.back1, g.src))
 
 // cada arte numa imagem com o bleed à volta (300 ppp): preto, uma cor, ou a margem da carta esticada para fora
 // (a cor de fundo é a mediana da margem, para os cantos redondos e as pontas das tiras)
@@ -355,7 +356,9 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [warn, setWarn] = useState(''), [copied, setCopied] = useState(false)
   const L = useMemo(() => layout(o), [o])
   const share = multi && o.share, newSheet = multi && o.newSheet
-  const pack = useMemo(() => packDecks(secs, L.per, { share, newSheet }), [secs, L.per, share, newSheet])
+  const dfcNext = !o.duplex && o.dfcNext !== false
+  const secsP = useMemo(() => (dfcNext ? secs.map(s => ({ ...s, groups: s.groups.flatMap(g => (g.c.df && !g.token && !own(g.src) ? [g, { ...g, back1: true, key: `${g.key}|verso`, qk: `${g.qk}|verso` }] : [g])) })) : secs), [secs, dfcNext])
+  const pack = useMemo(() => packDecks(secsP, L.per, { share, newSheet }), [secsP, L.per, share, newSheet])
   const slots = useMemo(() => {
     const ex = new Map(pack.items.map(it => [it, { ...it, thumb: urlOf(it.g, 'small'), front: urlOf(it.g, 'png'), back: urlOf(it.g, 'png', true) || CARD_BACK }]))
     return pack.slots.map(s => s && ex.get(s))
@@ -386,13 +389,16 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
   const labelsOf = p => (multi && o.deckNames && pack.sheets[p] ? sheetLabels(L, `${pack.sheets[p].map(i => names[i]).join(' · ')} — ${p + 1}/${sheets}`,
     o.deckTags ? slots.slice(p * L.per, (p + 1) * L.per).map(s => s && s.decks.map(i => names[i]).join(' + ')) : null) : [])
   const base = fileBase(secs.map(s => s.d))
+  const stopPdf = useRef(false)
   const makePdf = async () => {
     setErr(''); setWarn('')
     const real = slots.filter(Boolean), urls = [...new Set(real.flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], idx = new Map(), images = []
     let missed = 0, ups = 0
+    stopPdf.current = false
     const up1 = () => { ups++ }
     try {
       for (const u of urls) {
+        if (stopPdf.current) { setWarn(tx('PDF interrompido.')); return }
         setPdfBusy(tx('A preparar as imagens… {a}/{b}', { a: images.length + 1, b: urls.length }))
         let im
         try { im = await renderCard(fetchable(u), o, L, up1) } catch {
@@ -430,7 +436,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
     // partilhadas: tudo numa pasta, cada arte uma vez; senão uma pasta por deck (com um deck só, como sempre)
     const merged = new Map()
     for (const it of pack.items) { const x = share && merged.get(it.g.key); if (x) x.q += it.q; else merged.set(share ? it.g.key : merged.size, { ...it }) }
-    const items = [...merged.values()].map(it => ({ name: it.g.c.n, q: it.q, url: urlOf(it.g, 'png'), back: urlOf(it.g, 'png', true), ...(own(it.g.src) && { fallback: img(it.g.c, 'png', false, it.g.fb) }), ...(multi && !share && { folder: names[it.deck] }) }))
+    const items = [...merged.values()].map(it => ({ name: it.g.back1 ? `${it.g.c.n} (verso)` : it.g.c.n, q: it.q, url: urlOf(it.g, 'png'), back: urlOf(it.g, 'png', true), ...(own(it.g.src) && { fallback: img(it.g.c, 'png', false, it.g.fb) }), ...(multi && !share && { folder: names[it.deck] }) }))
     setErr(''); setBusy(tx('A juntar {n} imagens…', { n: items.length }))
     try {
       setWarn('')
@@ -581,6 +587,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
               <label className="chk small"><input type="checkbox" checked={o.watermark} onChange={e => up({ watermark: e.target.checked })} /> {tx('Marca de água')}</label>
               {o.watermark && <label><span>{tx('Texto')}</span><input value={o.watermarkText} maxLength={24} onChange={e => up({ watermarkText: e.target.value })} /></label>}
               <label className="chk small"><input type="checkbox" checked={o.duplex} onChange={e => up({ duplex: e.target.checked })} /> {tx('Frente e verso (o verso das cartas de duas faces ou as costas do Magic)')}</label>
+              {!o.duplex && <label className="chk small"><input type="checkbox" checked={o.dfcNext !== false} onChange={e => up({ dfcNext: e.target.checked })} /> {tx('Cartas de duas faces: o verso como carta própria, logo a seguir à frente')}</label>}
               {o.duplex && <label><span>{tx('A folha vira pela')}</span><select value={o.flip} onChange={e => up({ flip: e.target.value })}><option value="side">{tx('margem lateral')}</option><option value="top">{tx('margem de cima')}</option></select></label>}
               <details className="padv">
                 <summary>{tx('Opções avançadas')}</summary>
@@ -597,7 +604,9 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
               {sheets > 1 && <div className="ppager"><button className="link" disabled={!pg} onClick={() => setPg(pg - 1)} aria-label={tx('Folha anterior')}>‹</button> <span className="small">{tx('Folha {a} de {b}', { a: pg + 1, b: sheets })}</span> <button className="link" disabled={pg >= sheets - 1} onClick={() => setPg(pg + 1)} aria-label={tx('Folha seguinte')}>›</button></div>}
               <p className="small">{L.per ? tx('{n} por folha ({c}×{r}) · {s} folha|{n} por folha ({c}×{r}) · {s} folhas', { n: L.per, c: L.cols, r: L.rows, s: sheets }) : <span className="bad-t">{tx('A carta não cabe na folha com estas margens.')}</span>}{o.duplex && L.per ? ` · ${tx('frente e verso')}` : ''}</p>
               {L.warn.includes('bleed') && <p className="muted small">{tx('Entre cartas o bleed fica com metade do espaço ({v}), para não tapar a vizinha; por fora fica o bleed inteiro.', { v: `${+(Math.min(o.bleed, Math.min(o.gap[0], o.gap[1]) / 2) / UNITS[o.unit]).toFixed(3)} ${o.unit}` })}</p>}
-              <button className="primary" disabled={!!pdfBusy || !L.per || !slots.length} onClick={makePdf}>⬇ {pdfBusy || tx('Gerar PDF')}</button>
+              <span className="row-btns"><button className="primary" disabled={!!pdfBusy || !L.per || !slots.length} onClick={makePdf}>⬇ {pdfBusy || tx('Gerar PDF')}</button>
+                {pdfBusy && <button onClick={() => { stopPdf.current = true }}>⏹ {tx('Parar')}</button>}</span>
+              {pdfBusy && o.upAI && <p className="muted small">{tx('Corre no teu browser: com «Ampliar com IA» e mais de 300 dpi quase todas as cartas passam pela IA, uma a uma (lento). Para ir depressa, 300 dpi ou sem IA.')}</p>}
               <CostCalc n={total} sheets={sheets} duplex={o.duplex} />
             </div>
           </div>

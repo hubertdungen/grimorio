@@ -1088,7 +1088,13 @@ function ImportDialog({ data, deck, setDeck, say, onClose, onImported }) {
     // formato: o do site se a lista for legal nele; senão detectado pelas cartas (link, ou lista colada num deck vazio)
     const fx = (info || !count(deck.main)) && mode === 'replace' ? fixFormat(data, p, info?.format) : null
     setDeck(d => {
-      if (mode === 'replace') return { ...d, community: community || undefined, ...(info ? { name: info.name || d.name } : {}), ...(fx ? { format: fx.format } : {}), commanders: p.commanders.length ? p.commanders : d.commanders, main: p.main, side: p.side, maybe: p.maybe, prints, art, ...src, groups: [] }
+      // substituir: as cartas que já estavam no deck e continuam na lista ficam com a edição, a arte própria (alter arts),
+      // a divisão por artes e a receita que tinham — escolhas do utilizador valem mais do que as da lista/site
+      const inList = new Set([...Object.keys(p.main), ...Object.keys(p.side), ...Object.keys(p.maybe), ...p.commanders])
+      const keep = o => Object.fromEntries(Object.entries(o || {}).filter(([n]) => inList.has(n)))
+      const keptArt = keep(d.art), artUrls = new Set(Object.values(keptArt))
+      if (mode === 'replace') return { ...d, community: community || undefined, ...(info ? { name: info.name || d.name } : {}), ...(fx ? { format: fx.format } : {}), commanders: p.commanders.length ? p.commanders : d.commanders, main: p.main, side: p.side, maybe: p.maybe,
+        prints: { ...prints, ...keep(d.prints) }, art: { ...art, ...keptArt }, split: keep(d.split), artRecipe: Object.fromEntries(Object.entries(d.artRecipe || {}).filter(([u]) => artUrls.has(u))), ...src, groups: [] }
       const z = k => { const o = { ...(d[k] || {}) }; for (const [n, q] of Object.entries(p[k])) o[n] = (o[n] || 0) + q; return o }
       return { ...d, main: z('main'), side: z('side'), maybe: z('maybe'), prints: { ...(d.prints || {}), ...prints }, art: { ...(d.art || {}), ...art }, commanders: [...new Set([...d.commanders, ...p.commanders])] }
     })
