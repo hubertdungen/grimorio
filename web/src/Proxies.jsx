@@ -527,7 +527,7 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
   const stopPdf = useRef(false), [big, setBig] = useState(false)
   const pageSlots = useMemo(() => slots.slice(pg * L.per, (pg + 1) * L.per), [slots, pg, L.per])  // estável: a vista grande não recomeça a cada render
   const pdfUrls = useMemo(() => [...new Set(slots.filter(Boolean).flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], [slots, o.duplex])
-  const pdfReady = useMemo(() => { const sig = pdfSig(o, L); return pdfUrls.filter(u => PDF_CACHE.has(`${sig}|${u}`)).length }, [pdfUrls, o, L, pdfBusy])  // eslint-disable-line react-hooks/exhaustive-deps
+  const pdfReady = useMemo(() => { const sig = pdfSig(o, L); return pdfUrls.filter(u => PDF_CACHE.has(`${sig}|${u}`)).length }, [pdfUrls, o, L, pdfBusy, warn, big])  // eslint-disable-line react-hooks/exhaustive-deps
   const makePdf = async () => {
     setErr(''); setWarn('')
     const real = slots.filter(Boolean), urls = [...new Set(real.flatMap(x => (o.duplex ? [x.front, x.back] : [x.front])))], idx = new Map(), images = []
