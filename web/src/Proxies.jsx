@@ -54,14 +54,24 @@ async function renderCard(url, o, L, onUp) {
   x.fillStyle = o.bleedFill === 'black' ? '#000' : o.bleedFill === 'color' ? o.bleedColor : edgeColor(im)
   x.fillRect(0, 0, cv.width, cv.height)
   if ((o.bleedFill === 'mirror' || o.bleedFill === 'mirrorSharp') && b) {
+    // o espelho inteiro (as 8 peças) primeiro numa imagem nítida; desfocar cada peça à parte esbatia as bordas para
+    // transparente (sombras nas junções e uma linha escura por fora). O desfoque é da imagem toda: reduzir e voltar a
+    // ampliar com suavização, sem bordas esbatidas. A carta nítida vai por cima (abaixo)
     const [iw, ih] = dims(im), bx = Math.max(1, Math.round(b * iw / w)), by = Math.max(1, Math.round(b * ih / h))
-    x.save(); x.filter = o.bleedFill === 'mirrorSharp' ? 'none' : `blur(${Math.max(2, Math.round(b / 4))}px)`  // o bleed é cortado: desfocado o bastante para não se ler texto refletido
-    const side = (sx, sy, sw, sh, dx, dy, dw, dh, fx, fy) => { x.save(); x.translate(dx + (fx < 0 ? dw : 0), dy + (fy < 0 ? dh : 0)); x.scale(fx, fy); x.drawImage(im, sx, sy, sw, sh, 0, 0, dw, dh); x.restore() }
+    const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height
+    const mx = m.getContext('2d'); mx.fillStyle = x.fillStyle; mx.fillRect(0, 0, m.width, m.height)
+    const side = (sx, sy, sw, sh, dx, dy, dw, dh, fx, fy) => { mx.save(); mx.translate(dx + (fx < 0 ? dw : 0), dy + (fy < 0 ? dh : 0)); mx.scale(fx, fy); mx.drawImage(im, sx, sy, sw, sh, 0, 0, dw, dh); mx.restore() }
     side(0, 0, iw, by, b, 0, w, b, 1, -1); side(0, ih - by, iw, by, b, b + h, w, b, 1, -1)
     side(0, 0, bx, ih, 0, b, b, h, -1, 1); side(iw - bx, 0, bx, ih, b + w, b, b, h, -1, 1)
     side(0, 0, bx, by, 0, 0, b, b, -1, -1); side(iw - bx, 0, bx, by, b + w, 0, b, b, -1, -1)
     side(0, ih - by, bx, by, 0, b + h, b, b, -1, -1); side(iw - bx, ih - by, bx, by, b + w, b + h, b, b, -1, -1)
-    x.restore()
+    mx.drawImage(im, b, b, w, h)  // a carta também, para o desfoque junto da borda vir dela (e não do fundo)
+    if (o.bleedFill === 'mirror') {  // o bleed é cortado: desfocado o bastante para não se ler texto refletido
+      const f = Math.max(2, Math.round(b / 5)), t = document.createElement('canvas')
+      t.width = Math.max(1, Math.round(m.width / f)); t.height = Math.max(1, Math.round(m.height / f))
+      const tx2 = t.getContext('2d'); tx2.imageSmoothingQuality = 'high'; tx2.drawImage(m, 0, 0, t.width, t.height)
+      x.drawImage(t, 0, 0, cv.width, cv.height)
+    } else x.drawImage(m, 0, 0)
   }
   if (o.bleedFill === 'replicate' && b) {
     const [iw, ih] = dims(im), sx = Math.round(iw * 0.012), sy = Math.round(ih * 0.012)
