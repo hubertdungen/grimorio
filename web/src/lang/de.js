@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "A margem da carta em espelho (sem riscas)": "Kartenrand gespiegelt (ohne Streifen)",
+  "Cruzes nos cantos + traços curtos nas margens (não chegam à borda)": "Eckkreuze + kurze Randmarken (nicht bis zum Blattrand)",
   "Imprime só as cartas que se veem (pesquisa e tipos), com as cópias do deck; as outras ficam a 0": "Druckt nur die sichtbaren Karten (Suche und Typen) mit den Kopien des Decks; die anderen auf 0",
   "Só estas": "Nur diese",
   "Troca e guarda a que sai no maybeboard": "Tauscht und legt die ausgehende Karte ins Maybeboard",

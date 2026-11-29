@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "A margem da carta em espelho (sem riscas)": "卡牌边缘镜像（无条纹）",
+  "Cruzes nos cantos + traços curtos nas margens (não chegam à borda)": "角落十字 + 边距短线（不延伸到纸边）",
   "Imprime só as cartas que se veem (pesquisa e tipos), com as cópias do deck; as outras ficam a 0": "只打印可见的卡（搜索和类型），按套牌张数；其余设为 0",
   "Só estas": "仅这些",
   "Troca e guarda a que sai no maybeboard": "替换，并把换下的卡放进备选区",

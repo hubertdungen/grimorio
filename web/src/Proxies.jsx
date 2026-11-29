@@ -50,6 +50,16 @@ async function renderCard(url, o, L, onUp) {
   const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'
   x.fillStyle = o.bleedFill === 'black' ? '#000' : o.bleedFill === 'color' ? o.bleedColor : edgeColor(im)
   x.fillRect(0, 0, cv.width, cv.height)
+  if (o.bleedFill === 'mirror' && b) {
+    const [iw, ih] = dims(im), bx = Math.max(1, Math.round(b * iw / w)), by = Math.max(1, Math.round(b * ih / h))
+    x.save(); x.filter = 'blur(1.5px)'
+    const side = (sx, sy, sw, sh, dx, dy, dw, dh, fx, fy) => { x.save(); x.translate(dx + (fx < 0 ? dw : 0), dy + (fy < 0 ? dh : 0)); x.scale(fx, fy); x.drawImage(im, sx, sy, sw, sh, 0, 0, dw, dh); x.restore() }
+    side(0, 0, iw, by, b, 0, w, b, 1, -1); side(0, ih - by, iw, by, b, b + h, w, b, 1, -1)
+    side(0, 0, bx, ih, 0, b, b, h, -1, 1); side(iw - bx, 0, bx, ih, b + w, b, b, h, -1, 1)
+    side(0, 0, bx, by, 0, 0, b, b, -1, -1); side(iw - bx, 0, bx, by, b + w, 0, b, b, -1, -1)
+    side(0, ih - by, bx, by, 0, b + h, b, b, -1, -1); side(iw - bx, ih - by, bx, by, b + w, b + h, b, b, -1, -1)
+    x.restore()
+  }
   if (o.bleedFill === 'replicate' && b) {
     const [iw, ih] = dims(im), sx = Math.round(iw * 0.012), sy = Math.round(ih * 0.012)
     x.drawImage(im, 0, sy, iw, 1, b, 0, w, b); x.drawImage(im, 0, ih - 1 - sy, iw, 1, b, b + h, w, b)
@@ -568,16 +578,16 @@ export default function ProxyDialog({ data, deck, decks, ctx, onClose: close0, w
               <label><span>{tx('Papel')}</span><select value={o.paper} onChange={e => up({ paper: e.target.value })}>{Object.entries(PAPERS).map(([k, [w, h]]) => <option key={k} value={k}>{k} · {+(w / UNITS[o.unit]).toFixed(2)}×{+(h / UNITS[o.unit]).toFixed(2)} {o.unit}</option>)}<option value="custom">{tx('À medida')}</option></select></label>
               {o.paper === 'custom' && <div className="pair"><Num label={tx('Largura')} v={o.custom[0]} unit={o.unit} set={v => up({ custom: [v, o.custom[1]] })} /><Num label={tx('Altura')} v={o.custom[1]} unit={o.unit} set={v => up({ custom: [o.custom[0], v] })} /></div>}
               <label><span>{tx('Orientação')}</span><select value={o.landscape ? 'h' : 'v'} onChange={e => up({ landscape: e.target.value === 'h' })}><option value="v">{tx('Vertical')}</option><option value="h">{tx('Horizontal')}</option></select></label>
-              <label><span>{tx('Guias de corte')}</span><select value={o.guides} onChange={e => up({ guides: e.target.value })}><option value="none">{tx('Nenhuma')}</option><option value="lines">{tx('Linhas a toda a folha')}</option><option value="margins">{tx('Só nas margens da folha')}</option><option value="corners">{tx('Marcas nos cantos')}</option><option value="crosses">{tx('Cruzes nos cantos + margens (gráfica)')}</option></select></label>
-              {(o.guides === 'corners' || o.guides === 'crosses') && <Num label={tx('Tamanho das marcas')} v={o.markLen ?? 3} unit="mm" set={v => up({ markLen: Math.max(0.5, v) })} />}
+              <label><span>{tx('Guias de corte')}</span><select value={o.guides} onChange={e => up({ guides: e.target.value })}><option value="none">{tx('Nenhuma')}</option><option value="lines">{tx('Linhas a toda a folha')}</option><option value="margins">{tx('Só nas margens da folha')}</option><option value="corners">{tx('Marcas nos cantos')}</option><option value="crosses">{tx('Cruzes nos cantos + margens (gráfica)')}</option><option value="crossesShort">{tx('Cruzes nos cantos + traços curtos nas margens (não chegam à borda)')}</option></select></label>
+              {(o.guides === 'corners' || o.guides === 'crosses' || o.guides === 'crossesShort') && <Num label={tx('Tamanho das marcas')} v={o.markLen ?? 3} unit="mm" set={v => up({ markLen: Math.max(0.5, v) })} />}
               {o.guides !== 'none' && <label><span>{tx('Cor das linhas de corte')}</span><input type="color" value={o.guideColor} onChange={e => up({ guideColor: e.target.value })} /></label>}
               {o.guides !== 'none' && <Num label={tx('Espessura das linhas')} v={o.guideWidth} unit="mm" set={v => up({ guideWidth: Math.max(0.05, v) })} />}
               {o.guides !== 'none' && <label><span>{tx('Contraste das linhas')}</span><select value={o.guideContrast || 'off'} onChange={e => up({ guideContrast: e.target.value })}
                 title={tx('A cor de cada pedaço da linha muda conforme o que está por baixo: o cinzento escolhido fica mais claro sobre o escuro e mais escuro sobre o claro; só onde o cinzento não chega muda de cor.')}>
                 <option value="off">{tx('Desligado (sempre a cor escolhida)')}</option><option value="some">{tx('Algum (cinzentos)')}</option><option value="strong">{tx('Bastante (do preto ao branco)')}</option></select></label>}
-              {(o.guides === 'lines' || o.guides === 'margins' || o.guides === 'crosses') && <label className="chk small"><input type="checkbox" checked={o.individual !== false} onChange={e => up({ individual: e.target.checked })} /> {tx('Corte individual para cada carta (linhas nos dois lados de cada espaço)')}</label>}
+              {(o.guides === 'lines' || o.guides === 'margins' || o.guides === 'crosses' || o.guides === 'crossesShort') && <label className="chk small"><input type="checkbox" checked={o.individual !== false} onChange={e => up({ individual: e.target.checked })} /> {tx('Corte individual para cada carta (linhas nos dois lados de cada espaço)')}</label>}
               <Num label={tx('Bleed')} v={o.bleed} unit={o.unit} set={v => up({ bleed: v })} />
-              {o.bleed > 0 && <label><span>{tx('Bleed com')}</span><select value={o.bleedFill} onChange={e => up({ bleedFill: e.target.value })}><option value="replicate">{tx('A margem da carta esticada (inteligente)')}</option><option value="black">{tx('Preto')}</option><option value="color">{tx('Uma cor à escolha')}</option></select></label>}
+              {o.bleed > 0 && <label><span>{tx('Bleed com')}</span><select value={o.bleedFill} onChange={e => up({ bleedFill: e.target.value })}><option value="mirror">{tx('A margem da carta em espelho (sem riscas)')}</option><option value="replicate">{tx('A margem da carta esticada (inteligente)')}</option><option value="black">{tx('Preto')}</option><option value="color">{tx('Uma cor à escolha')}</option></select></label>}
               {o.bleed > 0 && o.bleedFill === 'color' && <label><span>{tx('Cor do bleed')}</span><input type="color" value={o.bleedColor} onChange={e => up({ bleedColor: e.target.value })} /></label>}
               <label className="chk small"><input type="checkbox" checked={o.fillCorners} onChange={e => up({ fillCorners: e.target.checked })} /> {tx('Preencher os cantos redondos')}</label>
               {(o.gap[0] > 0 || o.gap[1] > 0) && <label><span>{tx('Pintar entre cartas')}</span><select value={o.gapFill || 'off'} onChange={e => up({ gapFill: e.target.value })} title={tx('Onde se cruzam os cantos de 4 cartas o bleed esticado de cada uma não combina; uma cor lisa deixa o corte limpo.')}>

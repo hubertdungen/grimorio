@@ -49,6 +49,13 @@ export function guides(L, mode, individual = true, markLen = 3) {
   // só fora da grelha (e do bleed de fora), onde a guilhotina se alinha
   const margins = () => [...xs.flatMap(x => [top > 0 && [x, 0, x, top], bot < L.H && [x, bot, x, L.H]]), ...ys.flatMap(y => [lef > 0 && [0, y, lef, y], rig < L.W && [rig, y, L.W, y]])].filter(Boolean)
   if (mode === 'margins') return margins()
+  if (mode === 'crossesShort') {  // cruzes nos cantos + nas margens só um traço curto (do tamanho de uma cruz), longe da borda
+    const m = Math.max(0.5, markLen), n = 2 * m, out = []
+    for (const x of xs) { if (top > 0.5) out.push([x, Math.max(0.5, top - n), x, top]); if (bot < L.H - 0.5) out.push([x, bot, x, Math.min(L.H - 0.5, bot + n)]) }
+    for (const y of ys) { if (lef > 0.5) out.push([Math.max(0.5, lef - n), y, lef, y]); if (rig < L.W - 0.5) out.push([rig, y, Math.min(L.W - 0.5, rig + n), y]) }
+    for (const x of xs) for (const y of ys) out.push([x - m, y, x + m, y], [x, y - m, x, y + m])
+    return out
+  }
   if (mode === 'crosses') {  // cruz (+) em cada canto de corte, com braços para os dois lados (como nas gráficas), e as margens
     const m = Math.max(0.5, markLen), out = margins()
     for (const x of xs) for (const y of ys) out.push([x - m, y, x + m, y], [x, y - m, x, y + m])
@@ -120,9 +127,10 @@ export function gapRects(L, o) {
   for (let c = 0; c < L.cols - 1; c++) xs.push(L.x0 + (c + 1) * L.cw + c * L.gx)
   for (let r = 0; r < L.rows - 1; r++) ys.push(L.y0 + (r + 1) * L.ch + r * L.gy)
   const bt = Math.min(L.b, L.y0), bb = Math.min(L.b, L.H - L.y0 - L.gh), bl = Math.min(L.b, L.x0), br = Math.min(L.b, L.W - L.x0 - L.gw)
-  if (mode === 'gaps') {
-    if (L.gx > 0) for (const x of xs) out.push([x, L.y0 - bt, L.gx, L.gh + bt + bb])
-    if (L.gy > 0) for (const y of ys) out.push([L.x0 - bl, y, L.gw + bl + br, L.gy])
+  if (mode === 'gaps') {  // o espaço que o bleed de dentro (metade do espaço, no máximo) não cobre: o bleed fica esticado
+    const ix = Math.min(L.b, L.gx / 2), iy = Math.min(L.b, L.gy / 2)
+    if (L.gx - 2 * ix > 0.01) for (const x of xs) out.push([x + ix, L.y0 - bt, L.gx - 2 * ix, L.gh + bt + bb])
+    if (L.gy - 2 * iy > 0.01) for (const y of ys) out.push([L.x0 - bl, y + iy, L.gw + bl + br, L.gy - 2 * iy])
     return out
   }
   for (const x of xs) for (const y of ys) out.push([x, y, Math.max(L.gx, 0), Math.max(L.gy, 0)])
