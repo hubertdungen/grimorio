@@ -30,3 +30,6 @@ export function setLang(l) {
   try { localStorage.setItem(KEY, l) } catch { /* sem storage: fica só nesta sessão */ }
   window.location.reload()
 }
+
+// lugar: «2nd» em inglês (a média, com casas decimais, fica só o número); nas outras línguas o padrão do dicionário («2.º»)
+export const ord = x => (LANG !== 'en' ? tx('{n}.º', { n: x }) : Number.isInteger(x) ? `${x}${['th', 'st', 'nd', 'rd'][x] || 'th'}` : String(x))

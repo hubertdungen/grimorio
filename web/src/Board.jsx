@@ -4,7 +4,7 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
-import { tx, num, LANG } from './i18n.js'
+import { tx, num, ord } from './i18n.js'
 import { endWhy } from './gametime.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
 import { useColors, sideColors, Syms, keepOnScreen } from './ui.jsx'
@@ -41,8 +41,6 @@ const EST = tx('Estimativa: este jogo foi gravado antes de o Forge dar as zonas 
 const short = n => String(n || '').split(' // ')[0]
 // texto já traduzido com pedaços JSX: jsx(texto, { g: <b>2</b> }) põe os elementos no sítio dos {marcadores}
 const jsx = (s, v) => s.split(/\{(\w+)\}/).map((p, j) => (j % 2 ? <Fragment key={j}>{v[p]}</Fragment> : p))
-// lugar: «2nd» em inglês (a média, com casas decimais, fica só o número); nas outras línguas o padrão do dicionário («2.º»)
-const ord = x => (LANG !== 'en' ? tx('{n}.º', { n: x }) : Number.isInteger(x) ? `${x}${['th', 'st', 'nd', 'rd'][x] || 'th'}` : String(x))
 // scry/surveil: quantas cartas para cada sítio (top / graveyard / bottom…)
 const toWhere = (n, w) => (w === 'top' ? tx('{n} para o topo', { n }) : w === 'graveyard' ? tx('{n} para o cemitério', { n }) : tx('{n} para o fundo', { n }))
 

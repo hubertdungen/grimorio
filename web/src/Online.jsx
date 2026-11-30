@@ -15,7 +15,7 @@ import { Create, Live, BetsTab, OwnCtx, TypeIco, TYPES, PlaysToggle, Thumb } fro
 import { DIFF_INFO } from './difficulty.js'
 import { ask } from './confirm.jsx'
 import { useBackClose } from './backnav.js'
-import { tx, LOCALE } from './i18n.js'
+import { tx, LOCALE, ord } from './i18n.js'
 import { play } from './sfx.js'
 import { PAv } from './avatar.jsx'
 
@@ -329,7 +329,7 @@ function RoomCard({ r, data, guest, open, openTable, tour }) {
       <header className="on-hc-h"><TypeIco k={livre ? 'livre' : r.type} /><span className="on-hc-t"><b title={r.name}>{r.name}</b>
         <small className="muted">{ico} {mname}{!livre && !r.free && !r.misto && r.type !== 'jogo' && TYPES[r.type] ? ` · ${TYPES[r.type][0]}` : ''} · {fmtL}</small></span>
         {!livre && <span className={`tl-status ${st}`}>{STL[st] || st}</span>}</header>
-      {pod.length > 0 ? <div className="rg-pod">{pod.map(p => <span key={p.place} className={`rg-pp pl-${p.place} ${p.me ? 'me' : ''}`} title={`${p.place}.º ${p.name}`}><Thumb data={data} p={p} /><i>{MEDAL[p.place - 1]}</i><span>{p.name}</span></span>)}</div>
+      {pod.length > 0 ? <div className="rg-pod">{pod.map(p => <span key={p.place} className={`rg-pp pl-${p.place} ${p.me ? 'me' : ''}`} title={`${ord(p.place)} ${p.name}`}><Thumb data={data} p={p} /><i>{MEDAL[p.place - 1]}</i><span>{p.name}</span></span>)}</div>
         : <ul className="on-hc-pl">{r.players.slice(0, 8).map((p, k) => <li key={k} className={p.mine ? 'me' : ''}>{p.av ? <PAv av={p.av} name={p.by || tx('Anfitrião')} size={18} /> : p.by ? '🤝' : '🏠'}{p.by ? ` ${p.by}` : ''} · {p.name}</li>)}{r.players.length > 8 && <li className="muted">+{r.players.length - 8}</li>}</ul>}
       <footer className="rg-cf"><small className="muted">👥 {r.players.length} · <time dateTime={new Date(r.ts * 1000).toISOString()}>{whenR(r.ts)}</time></small>
         <span className="row-btns">{livre ? (mine || !guest ? <button className={st === 'running' ? 'primary' : ''} onClick={() => openTable(r.tid)}>{tx('🃏 Ir para a mesa')}</button> : <span className="small muted">{tx('a jogar')}</span>)

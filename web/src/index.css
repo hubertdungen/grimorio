@@ -4853,4 +4853,4 @@ select.demote:hover { border-color: var(--gold); }
 .tg-art > .deck-own, .gp-art > .deck-own { position: absolute; inset: 0; } .gp-art { position: relative; }
 /* ⏱ tempo dos jogos (Definições, Laboratório, torneio, sala) */
 .gtime { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 12px; margin: 8px 0; }
-.gtime label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); } .gtime select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.gtime label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); align-content: start; } .gtime select { width: 100%; min-width: 0; color: var(--text); font-size: 14px; text-overflow: ellipsis; }

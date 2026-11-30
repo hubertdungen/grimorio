@@ -15,7 +15,7 @@ import { lookup, isCreature, isLand, flipKind, staticPump, spellFx, powTough, pr
 import { FORMAT } from './formats.js'
 import { ask } from './confirm.jsx'
 import { usePlaying } from './taverna.js'
-import { tx } from './i18n.js'
+import { tx, ord } from './i18n.js'
 import { play, playFreeLog } from './sfx.js'
 import TableChat from './TableChat.jsx'
 import { usePen, PEN_COLS } from './tablepen.js'
@@ -880,7 +880,7 @@ function Table({ id, data, onClose, onNext, onBegin }) {
         {mine.srch ? <p><b>🔍 {tx('A tua biblioteca')}</b> <span className="muted small">{tx('só tu vês; ao fechar baralha')}</span> <input className="ml-srch" type="search" autoFocus value={srch} onChange={e => setSrch(e.target.value)} placeholder={tx('Procurar: nome, tipo ou texto (ex.: Forest, Equipment)')} aria-label={tx('Procurar na biblioteca')} /></p>
           : <p><b>👁 {tx('O topo da tua biblioteca')}</b> <span className="muted small">{tx('só tu vês estas cartas (a primeira é a de cima)')}</span></p>}
         <div className="fp-opts ml-top">{(mine.srch ? srchList(top) : top).map((c, k) => (
-          <div key={c.id} className="ml-topc"><FCard c={{ id: c.id, name: c.n }} data={data} big /><small className="muted">{k + 1}.º</small>
+          <div key={c.id} className="ml-topc"><FCard c={{ id: c.id, name: c.n }} data={data} big /><small className="muted">{ord(k + 1)}</small>
             <span className="row-btns"><button className="small" onClick={() => mv(c.id, 'hand')} title={tx('Para a mão')}>✋</button><button className="small" onClick={() => mv(c.id, 'library', { bottom: true })} title={tx('Para o fundo')}>▥</button>
               <button className="small" onClick={() => mv(c.id, 'graveyard')} title={tx('Para o cemitério')}>⚰</button><button className="small" onClick={() => mv(c.id, 'exile')} title={tx('Para o exílio')}>⌀</button><button className="small" onClick={() => toField(c.id)} title={tx('Para o campo')}>▶</button></span></div>))}</div>
         <div className="row-btns"><button className="primary" onClick={() => { setSrch(''); send({ c: 'peek', n: 0 }) }}>{mine.srch ? tx('Baralhar e fechar') : tx('Feito (as que sobram ficam no topo)')}</button></div></div></div>}

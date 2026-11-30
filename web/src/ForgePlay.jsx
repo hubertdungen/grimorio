@@ -9,7 +9,7 @@ import { img } from './data.js'
 import { DayNight, Side, Hand, StackFx, CardPx, MatPick, CombatLinks, StackLinks, DamageFx, ZoneFx, Arts, useImg, artOf, OrbCtx, FsBtn, GameMenuBtns, DrawerChip, TeamOrb, ORB_DEATH } from './Board.jsx'
 import { ctrs, toPerm, zoneOf } from './fpboard.js'
 import { usePlaying } from './taverna.js'
-import { tx } from './i18n.js'
+import { tx, ord } from './i18n.js'
 import { playDiff, play } from './sfx.js'
 import { ask as confirmAsk } from './confirm.jsx'
 import { addDmg, lookup } from './game.js'
@@ -1628,7 +1628,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       {s.ended && endShown && <div className="fp-modal"><div className="fp-ask fp-end">
         <h3>{s.draw ? tx('🤝 Empate') : s.winner ? (s.winner === me?.name ? tx('🏆 Ganhaste!') : tx('Ganhou {n}', { n: s.winner })) : s.crash ? tx('O Forge falhou a meio deste jogo') : s.lost ? tx('Este jogo perdeu-se: o servidor foi reiniciado') : tx('Jogo terminado')}</h3>
         {endWhy(s.out) && !multi && <p className="fp-why">{endWhy(s.out)}</p>}
-        {multi && s.places?.length > 0 && <ol className="fp-places">{s.places.map((k, j) => <li key={k} className={k === 'a' ? 'me' : ''}><b>{j + 1}.º</b>{byKey(k)?.name || k}{(x => x && LOSS_TXT[x.r] ? <small className="muted"> — {LOSS_TXT[x.r]}{x.card ? ` (${x.card})` : ''}</small> : null)(j > 0 && (s.out || []).find(x => x.name === byKey(k)?.name))}</li>)}</ol>}
+        {multi && s.places?.length > 0 && <ol className="fp-places">{s.places.map((k, j) => <li key={k} className={k === 'a' ? 'me' : ''}><b>{ord(j + 1)}</b>{byKey(k)?.name || k}{(x => x && LOSS_TXT[x.r] ? <small className="muted"> — {LOSS_TXT[x.r]}{x.card ? ` (${x.card})` : ''}</small> : null)(j > 0 && (s.out || []).find(x => x.name === byKey(k)?.name))}</li>)}</ol>}
         {s.cut && <p className="muted small">{tx('Acabado depois de saíres: os bots que ainda estavam em jogo ficaram ordenados pela vida.')}</p>}
         {(s.crash || s.lost) && <p className="muted">{tx('Nada conta: não perdeste nem ganhaste. Num torneio, a partida volta a esperar por ti — abre-a outra vez para recomeçar.')}</p>}
         {series && <p className="fp-series">{series.done ? (series.w[0] > series.w[1] ? tx('🏆 Ganhaste a série {a}–{b}', { a: series.w[0], b: series.w[1] }) : tx('Perdeste a série {a}–{b}', { a: series.w[0], b: series.w[1] })) : tx('Série Bo{n}: {a}–{b}', { n: series.bo, a: series.w[0], b: series.w[1] })}</p>}

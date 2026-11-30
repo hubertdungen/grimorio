@@ -20,7 +20,7 @@ import { DIFF_INFO, getBots } from './difficulty.js'
 import { ask } from './confirm.jsx'
 import { DeckView } from './DeckPeek.jsx'
 import { usePeek } from './peek.jsx'
-import { tx, LOCALE } from './i18n.js'
+import { tx, LOCALE, ord } from './i18n.js'
 import { play } from './sfx.js'
 import { useBackClose } from './backnav.js'
 import { PAv } from './avatar.jsx'
@@ -1169,7 +1169,7 @@ function Feed({ t, data, P, num, onGame, me, label, fresh }) {
         return (
           <li key={m.id} className={`${me != null && m.p.includes(me) ? 'mine' : ''} ${fresh?.has(m.id) ? 'fresh' : ''}`}>
             <span className="lv-f-h muted">#{num[m.id]} · {label(m)}</span>
-            {m.b === 'P' ? <span className="lv-f-r">{(m.pl || m.p).map((i, x) => <span key={i} className={`lv-f-p ${x === 0 && m.pl ? 'w' : ''} ${i === me ? 'me' : ''}`}><Thumb data={data} p={P[i]} /><span>{m.pl ? `${x + 1}.º ` : ''}{P[i]?.name}</span></span>)}</span>
+            {m.b === 'P' ? <span className="lv-f-r">{(m.pl || m.p).map((i, x) => <span key={i} className={`lv-f-p ${x === 0 && m.pl ? 'w' : ''} ${i === me ? 'me' : ''}`}><Thumb data={data} p={P[i]} /><span>{m.pl ? `${ord(x + 1)} ` : ''}{P[i]?.name}</span></span>)}</span>
               : <span className="lv-f-r">{m.p.map((i, x) => <span key={i} className={`lv-f-p ${won(i) ? 'w' : m.win == null ? 'd' : ''} ${i === me ? 'me' : ''}`}><Thumb data={data} p={P[i]} /><span>{P[i]?.name}</span>{!tt && <b>{m.w[x]}</b>}{tt && x % 2 === 0 && <b>{m.w[x >> 1]}</b>}</span>)}</span>}
             <span className="lv-f-g"><GameChips m={m} onGame={onGame} P={P} /></span>
           </li>

@@ -16,17 +16,19 @@ export const simTime = auto => ({ clock: cur.clock ? cur.clock * 60 : auto, ...(
 
 const CLOCKS = [5, 10, 15, 25, 40, 60, 90, 180], AFKS = [1, 2, 3, 5, 10, 15, 30, 60]
 const minL = m => (m === 180 ? tx('Sem limite (pára às 3 h)') : tx('{n} min', { n: m }))
-const onL = () => ({ auto: tx('Automático (mesas de 3–4 repetem, a dois é empate)'), draw: tx('Conta como empate'), life: tx('Ganha quem tem mais vida'), redo: tx('Não conta e repete-se') })
+const onL = () => ({ auto: tx('Automático'), draw: tx('Conta como empate'), life: tx('Ganha quem tem mais vida'), redo: tx('Não conta e repete-se') })
 export const clockL = secs => minL(Math.round(secs / 60))
-export const onTimeL = r => onL()[r] || ''
+export const onTimeL = r => (r === 'auto' ? tx('Mesas de 3–4 repetem o jogo; a dois conta como empate.') : onL()[r] || '')
 
 export function GameTime({ bots = true, online = false }) {
   const t = useGameTime()
   return <div className="gtime">
     {bots && <>
       <label><span>{tx('Tempo máximo por jogo')}</span><select value={t.clock} onChange={e => save({ clock: +e.target.value })}>
-        <option value={0}>{tx('Automático (a dois 5 ou 10 min, mesas 15 ou 25 min)')}</option>{CLOCKS.map(m => <option key={m} value={m}>{minL(m)}</option>)}</select></label>
-      <label><span>{tx('Quando o tempo acaba')}</span><select value={t.onTime} onChange={e => save({ onTime: e.target.value })}>{Object.entries(onL()).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <option value={0}>{tx('Automático')}</option>{CLOCKS.map(m => <option key={m} value={m}>{minL(m)}</option>)}</select>
+        {!t.clock && <small>{tx('A dois 5 min (Commander 10); mesas de 3–4, 15 min (Commander 25).')}</small>}</label>
+      <label><span>{tx('Quando o tempo acaba')}</span><select value={t.onTime} onChange={e => save({ onTime: e.target.value })}>{Object.entries(onL()).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        {t.onTime === 'auto' && <small>{tx('Mesas de 3–4 repetem o jogo; a dois conta como empate.')}</small>}</label>
     </>}
     {online && <label><span>{tx('Online (mesa estrita): tempo para decidir')}</span><select value={t.afk} onChange={e => save({ afk: +e.target.value })}>{AFKS.map(m => <option key={m} value={m}>{tx('{n} min', { n: m })}</option>)}</select></label>}
   </div>

@@ -827,7 +827,8 @@ def parse_game(lines, result, decks=None, commanders=None):
     # o Forge rebentou a meio (ex.: «Couldn't map Masked Vandal» na simulação de jogadas) e deu o jogo a alguém sem
     # ninguém perder: não conta como vitória nem derrota
     timed = any(x.strip() == "Stopping slow match as draw" for x in lines)  # o relógio do jogo (-c) acabou
-    stall = next((x.strip()[15:] for x in lines if x.startswith("GRIMORIO|STALL|")), None)  # onde o Forge estava nessa altura
+    # onde o Forge estava nessa altura (a thread principal só espera: interessam as do jogo e da IA)
+    stall = "\n".join(x.strip()[15:] for x in lines if x.startswith("GRIMORIO|STALL|") and not x.startswith("GRIMORIO|STALL|main|")) or None
     crash = None if reason or timed else next((l.strip() for l in lines if re.search(r"^(java\.lang\.|Exception in |\w+(Exception|Error): )", l.strip())), None)
     if crash:
         winner, reason = "draw", f"Jogo interrompido: o Forge falhou a meio ({crash[:140]})"
