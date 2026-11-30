@@ -1539,3 +1539,19 @@ import { ptExplain } from './src/game.js'
   process.stdout.write(r.stdout.split('\n').filter(l => /^[✓✗]|deckeval/.test(l)).map(l => `  ${l}\n`).join(''))
   assert.equal(r.status, 0, 'deckeval --fast: ' + (r.stdout + r.stderr).slice(-600))
 }
+{ const src = readFileSync(new URL('./src/gametime.jsx', import.meta.url), 'utf8')  // porque acabou um jogo sem vencedor
+  const body = src.slice(src.indexOf('export function endWhy')).replace('export ', '')
+  const endWhy = new Function('tx', 'clockL', `${body}; return endWhy`)((s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), x => `${x / 60} min`)
+  assert.equal(endWhy({ winner: 'a' }), null); assert.equal(endWhy({ winner: 'draw' }), null)
+  assert.match(endWhy({ winner: 'draw', crashed: true, ms: 1500740 }).t, /25 min/)  // guardado antes das definições de tempo
+  assert.match(endWhy({ winner: 'draw', crashed: true, ms: 70000 }).t, /interrompido/)
+  assert.match(endWhy({ winner: 'draw', time: { secs: 900, rule: 'draw' } }).why, /empate/)
+  assert.ok(endWhy({ winner: 'b', time: { secs: 900, rule: 'life' } }).places)
+}
+{ const src = readFileSync(new URL('./src/places.jsx', import.meta.url), 'utf8')  // lugares no fim do jogo
+  const a = src.indexOf('export function placesOf'), placesOf = new Function(`${src.slice(a, src.indexOf('\nconst STEP')).replace('export ', '')}; return placesOf`)()
+  assert.deepEqual(placesOf({ winner: 'c', places: ['c', 'a', 'd', 'b'] }, ['a', 'b', 'c', 'd']), { c: 1, a: 2, d: 3, b: 4 })
+  assert.deepEqual(placesOf({ winner: 'b' }, ['a', 'b']), { b: 1, a: 2 })
+  assert.deepEqual(placesOf({ winner: 'a', teams: { a: '1', b: '2', c: '1', d: '2' } }, ['a', 'b', 'c', 'd']), { a: 1, b: 2, c: 1, d: 2 })
+  assert.equal(placesOf({ winner: 'draw', places: ['a', 'b', 'c'] }, ['a', 'b', 'c']), null)
+}

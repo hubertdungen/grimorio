@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "Mostrar o topo todo": "显示完整顶栏",
+  "Achatar o topo: uma linha só e mais altura para a mesa": "压缩顶部：单行显示，牌桌更高",
   "A dois 5 min (Commander 10); mesas de 3–4, 15 min (Commander 25).": "双人 5 分钟（指挥官 10）；3–4 人桌 15 分钟（指挥官 25）。",
   "Mesas de 3–4 repetem o jogo; a dois conta como empate.": "3–4 人桌重赛；双人算平局。",
   "Tempo máximo por jogo": "每局时间上限",

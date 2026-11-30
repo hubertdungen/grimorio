@@ -669,7 +669,7 @@ h2 .mana img { width: 20px; height: 20px; }
 .hc img { width: 100%; height: 100%; object-fit: cover; display: block; } .hc span { font-size: 9px; padding: 3px; display: block; }
 .hc.unk { cursor: default; }
 .myhand.exact .hc { width: 72px; margin-left: -18px; }
-.endbanner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; display: grid; justify-items: center; gap: 6px; padding: 14px 22px; border-radius: 14px; background: #0d0f18e6; border: 1px solid #ffffff30; box-shadow: 0 10px 40px #000c; text-align: center; animation: fadein .35s ease-out; max-width: calc(100% - 24px); }
+.endbanner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; display: grid; justify-items: center; gap: 6px; padding: 14px 22px; border-radius: 14px; background: #0d0f18e6; border: 1px solid #ffffff30; box-shadow: 0 10px 40px #000c; text-align: center; animation: fadein .35s ease-out; width: max-content; max-width: calc(100% - 24px); }
 .endbanner b { font-size: 22px; } .endbanner.win b { color: #7ee2a8; } .endbanner.loss b { color: #ff8a9e; } .endbanner.draw b { color: var(--gold2); } .endbanner.neutral b { color: var(--fg, #e8e6f0); }
 /* o meu deck num torneio: contorno ciano no lado dele (o dourado continua a ser o de quem joga) */
 .table.track-a .bside.p-a, .table.track-b .bside.p-b, .table.track-c .bside.p-c, .table.track-d .bside.p-d { outline: 2px solid color-mix(in srgb, var(--me, #6ee7f9) 75%, transparent); outline-offset: 2px; }
@@ -4255,25 +4255,29 @@ body:has(.fp.compact) :is(.area.coliseu, .view.fp-view) { padding: 0; margin: 0;
 .modal.rp-sheet .view.board, .modal.rp-sheet .board { padding-inline: 0; margin: 0; max-width: none; }
 /* réplicas na mesa compacta (Replay, Board.jsx): uma barra só (← · ⏮ ◀ ▶ ▶ ⏭ · linha do tempo · ⚙ 📜) — velocidade, tamanho,
    mãos e turno atrás do ⚙ —, a mesa ajustada à altura que sobra e o registo numa gaveta (📜) */
-.board.compact { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 4px; }
-.board.compact > .rp-bar { flex: none; margin: 0; flex-wrap: nowrap; }
-.board.compact > .rp-bar > :not(button):not(.livepill) { display: none; }
-.board.compact > .rp-ctrl { flex: 1 1 0; min-width: 0; margin: 0; flex-wrap: nowrap; gap: 4px; }
-.board.compact > .rp-ctrl > .rp-time { flex: 1 1 60px; min-width: 60px; }
-.board.compact > .rp-ctrl > :is(.rp-zoom, .rp-speed, .rp-x, .muted.small) { display: none; }
-.board.compact > .rp-ctrl.more { flex-wrap: wrap; }
-.board.compact > .rp-ctrl.more > :is(.rp-zoom, .rp-speed, .rp-x) { display: inline-flex; align-items: center; gap: 4px; }
-.board.compact .rp-more { display: inline-block; }
-.board.compact > .rp-ctrl > button, .board.compact > .rp-bar > button { min-height: 40px; padding: 4px 9px; }
-.board.compact > .rp-ctrl > button.primary { flex: none; white-space: nowrap; }
+.board:is(.compact, .thin) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 4px; }
+.board:is(.compact, .thin) > .rp-bar { flex: none; margin: 0; flex-wrap: nowrap; }
+.board:is(.compact, .thin) > .rp-bar > :not(button):not(.livepill) { display: none; }
+.board:is(.compact, .thin) > .rp-ctrl { flex: 1 1 0; min-width: 0; margin: 0; flex-wrap: nowrap; gap: 4px; }
+.board:is(.compact, .thin) > .rp-ctrl > .rp-time { flex: 1 1 60px; min-width: 60px; }
+.board:is(.compact, .thin) > .rp-ctrl > :is(.rp-zoom, .rp-speed, .rp-x, .muted.small) { display: none; }
+.board:is(.compact, .thin) > .rp-ctrl.more { flex-wrap: wrap; }
+.board:is(.compact, .thin) > .rp-ctrl.more > :is(.rp-zoom, .rp-speed, .rp-x) { display: inline-flex; align-items: center; gap: 4px; }
+.board:is(.compact, .thin) .rp-more { display: inline-block; }
+.board:is(.compact, .thin) > .rp-ctrl > button, .board:is(.compact, .thin) > .rp-bar > button { min-height: 40px; padding: 4px 9px; }
+.board:is(.compact, .thin) > .rp-ctrl > button.primary { flex: none; white-space: nowrap; }
 .board.compact .rp-logbtn.on { border-color: var(--gold); }
 .board.compact > .bwrap { flex: 1 0 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.board.thin:not(.compact) > .bwrap { flex: 1 0 100%; min-width: 0; }
+.board.thin:not(.compact) > .rp-ctrl > button, .board.thin:not(.compact) > .rp-bar > button { min-height: 32px; }
+/* ▴ topo achatado: a barra do Coliseu também sai enquanto a réplica à vista está assim */
+.coliseu:has(.board.thin:not([hidden] *)) > .col-bar { display: none; }
 .board.compact .blog:not(.open) { display: none; }
 .board.compact .blog.open { position: fixed; top: 0; right: 0; bottom: 0; z-index: 80; width: min(340px, 88vw); max-height: none; margin: 0; contain: none; overflow: auto; background: var(--bg);
   padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 10px; box-shadow: -12px 0 40px #000b; }
 @media (max-width: 600px) {  /* telemóvel ao alto: ← e a linha do tempo numa linha, os botões na seguinte (numa só passavam do ecrã) */
   .board.compact > .rp-ctrl { display: contents; }
-  .board.compact > .rp-bar { order: -2; } .board.compact > .rp-ctrl > .rp-time { order: -1; flex: 1 1 0; }
+  .board.compact > .rp-bar { order: -2; } .board.compact > .rp-ctrl > .rp-time { order: -1; flex: 1 1 60%; }
   .board.compact > .rp-ctrl > button { flex: 1 1 auto; min-width: 0; padding: 4px 6px; }
   .board.compact > .bwrap { order: 5; }
 }
@@ -4854,3 +4858,25 @@ select.demote:hover { border-color: var(--gold); }
 /* ⏱ tempo dos jogos (Definições, Laboratório, torneio, sala) */
 .gtime { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 12px; margin: 8px 0; }
 .gtime label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); align-content: start; } .gtime select { width: 100%; min-width: 0; color: var(--text); font-size: 14px; text-overflow: ellipsis; }
+/* pedras dos lugares no fim do jogo (places.jsx): caem, batem e ficam pousadas na mesa de cada um */
+.pstones { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.pstone { position: absolute; aspect-ratio: 1; translate: -50% -50%; --c: #8d8f97; --n: #2a2c33; filter: drop-shadow(0 10px 12px #000c); }
+.pstone.n1 { --c: #d9b45a; --n: #4a3206; } .pstone.n2 { --c: #b9c2cf; --n: #2b323d; } .pstone.n3 { --c: #b9794a; --n: #3d1f0c; }
+.pstone svg { display: block; width: 100%; height: 100%; overflow: visible; animation: ps-fall .62s cubic-bezier(.5, 0, .9, .6) var(--d) both; }
+.ps-face { fill: var(--c); } .ps-side { fill: color-mix(in srgb, var(--c) 35%, #000); } .ps-rim { fill: none; stroke: #ffffff40; stroke-width: 2; }
+.ps-crack { fill: none; stroke: #0009; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 120; animation: ps-crack .3s ease-out calc(var(--d) + .43s) both; }
+.pstone text { font: 900 118px Cinzel, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; text-anchor: middle; }
+.ps-n { fill: var(--n); } .ps-lo { fill: #ffffff66; }
+.ps-dust { position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, #0000 46%, #d8cdb866 62%, #d8cdb822 78%, #0000); opacity: 0; animation: ps-dust .75s ease-out calc(var(--d) + .42s); }
+@keyframes ps-fall { 0% { opacity: 0; transform: translateY(-90%) scale(3) rotate(-14deg); } 25% { opacity: 1; } 69% { transform: none; animation-timing-function: ease-out; } 78% { transform: translateY(-5%) rotate(2deg) scale(1.03); } 88% { transform: translateY(1%) scale(.99); } 100% { transform: none; opacity: 1; } }
+@keyframes ps-crack { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes ps-dust { 0% { opacity: .95; transform: scale(.55); } 100% { opacity: 0; transform: scale(1.5); } }
+/* o quadro do fim com lugares espera que as pedras caiam */
+.endbanner.ranked { animation: fadein .35s ease-out 2.3s both; }
+.endbanner .eb-win b { font-size: 18px; color: var(--gold2); }
+.eb-places { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; width: 100%; text-align: left; }
+.eb-places li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; } .eb-places li > span { overflow-wrap: anywhere; }
+.eb-places i { font: 900 18px Cinzel, Palatino, Georgia, serif; text-align: center; color: #9a9ca5; } .eb-places .r1 i, .eb-places .r1 span { color: #f0c96a; } .eb-places .r2 i { color: #cbd5e1; } .eb-places .r3 i { color: #cf8a58; }
+.eb-places small { color: var(--muted); white-space: nowrap; }
+@media (max-width: 600px) { .endbanner { padding: 10px 12px; } .eb-places { font-size: 13px; gap: 2px; } .eb-places li { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; } .eb-places small { font-size: 11px; white-space: normal; text-align: right; max-width: 92px; } }
+@media (prefers-reduced-motion: reduce) { .pstone svg, .ps-crack { animation: none; } .ps-dust { display: none; } .endbanner.ranked { animation-delay: 0s; } }

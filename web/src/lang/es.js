@@ -3861,6 +3861,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
+  "Mostrar o topo todo": "Mostrar toda la barra superior",
+  "Achatar o topo: uma linha só e mais altura para a mesa": "Compactar arriba: una sola línea y más altura para la mesa",
   "A dois 5 min (Commander 10); mesas de 3–4, 15 min (Commander 25).": "A dos: 5 min (Commander 10). Mesas de 3–4: 15 min (Commander 25).",
   "Mesas de 3–4 repetem o jogo; a dois conta como empate.": "Las mesas de 3–4 repiten la partida; a dos cuenta como empate.",
   "Tempo máximo por jogo": "Tiempo máximo por partida",

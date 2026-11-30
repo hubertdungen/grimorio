@@ -10,6 +10,7 @@ import { DayNight, Side, Hand, StackFx, CardPx, MatPick, CombatLinks, StackLinks
 import { ctrs, toPerm, zoneOf } from './fpboard.js'
 import { usePlaying } from './taverna.js'
 import { tx, ord } from './i18n.js'
+import { PlaceStones, placesOf } from './places.jsx'
 import { playDiff, play } from './sfx.js'
 import { ask as confirmAsk } from './confirm.jsx'
 import { addDmg, lookup } from './game.js'
@@ -707,7 +708,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const [endShown, setEndShown] = useState(false)
   useEffect(() => {
     if (!ended) { setEndShown(false); return }
-    const t = setTimeout(() => setEndShown(true), s?.crash ? 0 : 2600)
+    const t = setTimeout(() => setEndShown(true), s?.crash ? 0 : multi ? 4200 : 3200)
     return () => clearTimeout(t)
   }, [ended])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ended) onEnd?.(s.winner ? iWon : null) }, [ended]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1513,6 +1514,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       <FsBtn className="on-table" />
       {multiT && !drawers && <button type="button" className="fs-mini fp-dback" onClick={() => setAllView(false)} title={tx('Gavetas: tu e um adversário de cada vez')} aria-label={tx('Gavetas: tu e um adversário de cada vez')}>⊟</button>}
       <div className={`fp-stage ${stage.shape} ${stage.short ? 'short' : ''} ${P.persp ? 'persp' : ''} ${P.oppFace === 'far' ? 'opp-far' : ''}`} data-sc={stage.sc} style={{ width: stage.W || STAGE[stage.shape][0], height: stage.H || STAGE[stage.shape][1], transform: `translateX(${stage.left}px) scale(${stage.sc})`, '--tilt': `${P.tilt}deg`, '--tf': P.tilt / 45 }}>
+        {ended && !s.draw && !s.crash && !s.lost && s.winner && (ranks => ranks && <PlaceStones places={ranks} />)(placesOf({ winner: keyOf(players.find(p => p.name === s.winner) || me), places: s.places }, players.map(keyOf)))}
       <div className={`fp-table board table ${aiming ? 'fp-aiming' : ''} ${blocking ? 'fp-blocking' : ''} ${P.cardPx ? 'px' : ''} ${st.combat?.length || /COMBAT_DECLARE_BLOCKERS/.test(st.phase || '') ? 'combat-on' : ''} ${declaring ? 'fp-declaring' : ''}`} style={cardVars(P.cardPx) || undefined} ref={fitTable} onClick={onClick} onDoubleClick={onDouble} onMouseMove={tilt} onPointerDown={down}>
         {flipped.size > 0 && <style>{[...flipped].map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f`).join(',')}{'{ transform: rotate(180deg); }'}</style>}
         {sel.size > 0 && !blocking && !declaring && <style>{`.fp-table .bside.bottom .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('tua'))}; } .fp-table .bside.top .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('dele'))}; }`}</style>}

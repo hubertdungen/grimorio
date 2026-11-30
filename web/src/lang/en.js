@@ -3869,6 +3869,8 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Mostrar o topo todo": "Show the full top bar",
+  "Achatar o topo: uma linha só e mais altura para a mesa": "Flatten the top: one row and more height for the table",
   "A dois 5 min (Commander 10); mesas de 3–4, 15 min (Commander 25).": "1v1: 5 min (Commander 10). Pods of 3–4: 15 min (Commander 25).",
   "Mesas de 3–4 repetem o jogo; a dois conta como empate.": "Pods of 3–4 replay the game; 1v1 counts as a draw.",
   "Tempo máximo por jogo": "Time limit per game",

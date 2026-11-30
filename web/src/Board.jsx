@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
 import { tx, num, ord } from './i18n.js'
 import { endWhy } from './gametime.jsx'
+import { PlaceStones, placesOf, ROMAN } from './places.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
 import { useColors, sideColors, Syms, keepOnScreen } from './ui.jsx'
 import { playEvent, play } from './sfx.js'
@@ -2293,6 +2294,9 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const [zoom, setZoom] = useState(null)
   const [zone, setZone] = useState(null)
   const [more, setMore] = useState(false)  // telemóvel: velocidade, mãos e turno atrás do ⚙
+  const [thin, setThin] = useState(() => { try { return localStorage.getItem('grimorio.rp.thin') === '1' } catch { return false } })  // topo achatado: uma linha só, mais altura para a mesa
+  const flat = () => { setThin(!thin); try { localStorage.setItem('grimorio.rp.thin', thin ? '0' : '1') } catch { /* sem armazenamento */ } }
+  useEffect(() => { window.dispatchEvent(new Event('resize')) }, [thin])  // a mesa volta a medir a altura
   const [compact] = useState(isCompact), [logOpen, setLogOpen] = useState(false), [rAll, setRAll] = useState(null), rPick = useRef({ k: null, atk: '' }), [, reDraw] = useState(0)  // mesa compacta: uma barra só, a mesa com a altura toda e o registo a pedido (📜)
   const logRef = useRef(null)
   const start = game.startLife || 20
@@ -2372,6 +2376,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const actor = s.sides.includes(rev?.p) ? rev.p : null
   // 3–4 jogadores: adversários em colunas em cima; o parceiro de equipa (game.teams) ao lado do teu deck, em baixo
   const S = s.sides, multi = S.length > 2
+  const ranks = ended && !game.stopped && (!endWhy(game) || endWhy(game).places) ? placesOf(game, S) : null  // {lado: lugar}
   ORB.crowd = S.length  // as esferas simplificam-se nas mesas com mais jogadores (orbLevel)
   const mates = multi && game.teams ? S.filter(k => k !== 'a' && game.teams[k] === game.teams.a) : []
   const tops = S.filter(k => k !== 'a' && !mates.includes(k))
@@ -2392,7 +2397,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const sp = { formats, s: sD, data, fx, att, fast: fast || pos.jump, start, openZone, bets, bots, owns: own }
   const oppHand = k => game.exact && <Hand z={s[k]} data={data} quiet={fast || pos.jump} exact opp hidden={hands !== 'ambas'} label={mates.includes(k) ? tx('Mão do parceiro') : null} />
   return (
-    <Arts.Provider value={art}><div ref={boardRef} className={`view board ${compact ? 'compact' : ''} ${live ? 'live' : ''} ${fast ? 'fast' : ''} ${pos.jump ? 'instant' : ''} ${fast || pos.jump ? 'quiet' : ''} ${px ? 'px' : ''}`} style={px ? { ...sideVars, ...minCardVars(px) } : sideVars}
+    <Arts.Provider value={art}><div ref={boardRef} className={`view board ${compact ? 'compact' : thin ? 'thin' : ''} ${live ? 'live' : ''} ${fast ? 'fast' : ''} ${pos.jump ? 'instant' : ''} ${fast || pos.jump ? 'quiet' : ''} ${px ? 'px' : ''}`} style={px ? { ...sideVars, ...minCardVars(px) } : sideVars}
       onPointerOver={onOver} onPointerLeave={() => zoom && !zoom.pin && setZoom(null)}
       onPointerDown={onPress} onPointerUp={unPress} onPointerCancel={unPress} onPointerMove={unPress} onClick={onTap} onContextMenu={e => { if (e.target.closest('[data-z]')) e.preventDefault() }}>
       <div className="rp-bar">
@@ -2421,6 +2426,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           <input type="range" className="rp-scrub" min="0" max={evs.length} value={i} onChange={e => { setPlaying(false); go(+e.target.value) }} aria-label={tx('Posição no jogo')} />
         </div>
         <span className="muted small">{i}/{evs.length}</span>
+        {!compact && <button className="rp-flat" onClick={flat} aria-pressed={thin} title={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')} aria-label={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')}>{thin ? '▾' : '▴'}</button>}
       </div>
       {rDrawers && <div className="fp-drawer top" role="group" aria-label={tx('Adversários')}>{tops.map(k => rChip(k))}
         {innerWidth > innerHeight && <button type="button" className="fs-mini fp-dall" onClick={() => setRAll(true)} title={tx('Ver todos os jogadores ao mesmo tempo')} aria-label={tx('Ver todos os jogadores ao mesmo tempo')}>⊞</button>}</div>}
@@ -2455,12 +2461,14 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           <StackLinks s={s} data={data} />
           <DamageFx hits={dmgHits} data={data} />
           <ZoneFx s={s} data={data} quiet={fast || pos.jump} />
+          {ranks && <PlaceStones key={game.id ?? game.g} places={ranks} quiet={fast && !live} />}
           {ended && (
-            <div className={`endbanner ${game.stopped ? 'draw stopped' : !game.winner || game.winner === 'draw' ? 'draw' : pov === 'a' ? (game.winner === 'a' ? 'win' : 'loss') : !pov ? 'neutral' : game.winner === pov ? 'win' : 'loss'}`} role="status">
+            <div className={`endbanner ${ranks ? 'ranked' : ''} ${game.stopped ? 'draw stopped' : !game.winner || game.winner === 'draw' ? 'draw' : pov === 'a' ? (game.winner === 'a' ? 'win' : 'loss') : !pov ? 'neutral' : game.winner === pov ? 'win' : 'loss'}`} role="status">
               <b>{endWhy(game)?.t || (game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: who[game.winner], t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns }))}</b>
               {endWhy(game) && <span>{endWhy(game).why}</span>}
-              {multi && game.places && !mates.length && (!endWhy(game) || endWhy(game).places) && game.winner !== 'draw' && <span>{game.places.map((k, j) => `${ord(j + 1)} ${short(who[k])}`).join(' · ')}</span>}
-              <span>{tx('Vida final: {x}', { x: S.map(k => `${who[k]} ${lifeTxt(s[k].life)}`).join(' · ') })}</span>
+              {ranks && pov === 'a' && ranks.a !== 1 && <span className="eb-win">🏆 <b>{S.filter(k => ranks[k] === 1).map(k => who[k]).join(' + ')}</b></span>}
+              {ranks ? <ol className="eb-places">{S.filter(k => ranks[k]).sort((x, y) => ranks[x] - ranks[y]).map(k => <li key={k} className={`r${Math.min(ranks[k], 4)}`}><i aria-label={ord(ranks[k])}>{ROMAN[ranks[k]]}</i><span>{who[k]}</span><small>♥ {lifeTxt(s[k].life)}{s[k].out ? ` · ${tx('eliminado no turno {n}', { n: s[k].out })}` : ''}</small></li>)}</ol>
+                : <span>{tx('Vida final: {x}', { x: S.map(k => `${who[k]} ${lifeTxt(s[k].life)}`).join(' · ') })}</span>}
               <span className="row-btns">
                 {next?.has && playing && next.auto && <Countdown key={`${game.g}-${next.secs}`} secs={next.secs} onDone={next.go} />}
                 <button onClick={() => go(0)}>{tx('⏮ ver de novo')}</button>

@@ -151,6 +151,16 @@ const R = {
     return 1.36
   },
   loss: (c, out, t) => (brass(c, out, t, [57, 64], 0.5, 0.035), brass(c, out, t + 0.4, [53, 60], 0.5, 0.035), brass(c, out, t + 0.8, [50, 57], 0.9, 0.03), thud(c, out, t + 0.8, 0.16, 50, 0.6), 1.7),
+  // pedra do lugar a bater na mesa: baque muito grave, estalo da pedra e cascalho a cair (o 1.º bate mais forte e fica a soar)
+  slab: (c, out, t, o) => {
+    const k = Math.max(0.5, 1.15 - 0.15 * (o.amount || 1))
+    thud(c, out, t, 0.34 * k, 58 + (o.amount || 1) * 8, 0.5); thud(c, out, t + 0.012, 0.16 * k, 130, 0.14)
+    noise(c, out, t, { type: 'lowpass', f: 2600, f2: 160, dur: 0.38, a: 0.001, g: 0.26 * k })
+    noise(c, out, t, { type: 'bandpass', f: 1500, f2: 700, q: 1.4, dur: 0.07, a: 0.001, g: 0.16 * k })
+    ticks(c, out, t + 0.09, 9, 0.045, { f: 1300, q: 2.2, dur: 0.045, g: 0.06 * k })
+    if (o.amount === 1) { thud(c, out, t + 0.02, 0.24, 38, 1.1); brass(c, out, t + 0.16, [55, 62, 67], 0.7, 0.026) }
+    return o.amount === 1 ? 1.2 : 0.6
+  },
   tie: (c, out, t) => (brass(c, out, t, [62, 69], 0.5, 0.035), thud(c, out, t, 0.12, 70, 0.4), thud(c, out, t + 0.25, 0.1, 70, 0.4), 0.65),
   match: (c, out, t) => (brass(c, out, t, [67, 74], 0.25, 0.035), brass(c, out, t + 0.2, [72, 79], 0.5, 0.035), thud(c, out, t + 0.2, 0.14, 70, 0.4), 0.7),  // partida de torneio acabada
   // mesa (contador de vida e dados)
@@ -410,7 +420,7 @@ export const SOUND_GROUPS = ['mesa', 'combate', 'esfera', 'dados', 'fim']
 const GROUP_OF = {
   combate: ['attack', 'block', 'damage', 'combat', 'destroy', 'exile', 'bounce', 'counter', 'countered', 'lifeloss', 'lifegain', 'poison', 'goad', 'eliminated'],
   dados: ['dice', 'diceHit', 'coin', 'tick'],
-  fim: ['win', 'loss', 'tie', 'match', 'champion', 'crown'],
+  fim: ['slab', 'win', 'loss', 'tie', 'match', 'champion', 'crown'],
 }
 export const groupOf = kind => (/^(orb|atk_)/.test(kind) ? 'esfera' : Object.keys(GROUP_OF).find(g => GROUP_OF[g].includes(kind)) || 'mesa')
 export function setGroupVolume(g, v) { cfg = { ...cfg, g: { ...(cfg.g || {}), [g]: Math.max(0, Math.min(1, +v || 0)) } }; save() }
