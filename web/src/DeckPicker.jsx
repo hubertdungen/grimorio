@@ -14,7 +14,7 @@ function thumb(d, data) {
   if (coverImgOf(d)) return coverImgOf(d)
   const n = d.cover || d.commanders?.[0] || Object.entries(d.main || {}).map(([n, q]) => [data.byName.get(n), q]).filter(([c]) => c && c.mt !== 'Land').sort((a, b) => b[1] - a[1] || b[0].cmc - a[0].cmc)[0]?.[0]?.n
   const c = n && data.byName.get(n)
-  return c ? d.art?.[c.n] || img(c, 'art_crop') : null  // arte própria do site (carta inteira) ou a ilustração da Scryfall
+  return c ? d.art?.[c.n] || img(c, 'art_crop', false, d.prints?.[c.n]?.id) : null  // arte própria do site (carta inteira) ou a ilustração da Scryfall
 }
 const colors = (d, data) => 'WUBRG'.split('').filter(x => [...(d.commanders || []), ...Object.keys(d.main || {})].some(n => { const c = data.byName.get(n); return c && c.mt !== 'Land' && (c.ci || '').includes(x) }))
 

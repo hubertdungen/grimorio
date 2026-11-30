@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { tx } from './i18n.js'
 import { held } from './touch.js'
 import { img } from './data.js'
+import { coverSrc, useDeckMap } from './deckart.jsx'
 import { lookup } from './game.js'
 import { fpPrefs, setFpPrefs } from './fpprefs.js'
 import { Hands, throttlePtr, useTick, ptrCol } from './ptrs.jsx'
@@ -20,12 +21,13 @@ export default function Lobby3D({ r, data, act, live = `/api/rooms/${r.id}/live`
   const [grow, setGrow] = useState(false)  // telemóvel: a mesa fica baixa (os lugares, o «Pronto» e a conversa à mão); ⤢ estica-a
   const [ptrs, setPtrs] = useState({}), ptrAt = useRef({}), [pv, setPv] = useState(0)  // pv: as opções dos cursores mudaram  // os cursores dos outros: {quem: {x, z (no plano da mesa), n, age}}
   const [hand, setHand] = useState([]), [big, setBig] = useState(null), [others, setOthers] = useState({}), tossed = useRef(null), chatEnd = useRef(null), me = useRef('host'), hold = useRef(0)
+  const map = useDeckMap()
   const seats = useMemo(() => r.players.map(p => {
     const list = p.list || null, cols = new Set()
     if (list) for (const n of Object.keys(list)) for (const k of String(lookup(data, n)?.ci || '').replace(/[^WUBRG]/g, '')) cols.add(k)
-    const cc = p.cover && lookup(data, p.cover)
-    return { key: `${p.by || 'host'}|${p.ref}`, name: p.by || tx('Anfitrião'), deck: p.name, n: p.n || 60, cols: [...cols].slice(0, 3), cover: cc ? img(cc, 'art_crop') : null, show: !!p.show, mine: !!p.mine, list }
-  }), [r.players, data])
+    const cc = p.cover && lookup(data, p.cover), art = coverSrc(map.get(p.ref), cc)
+    return { key: `${p.by || 'host'}|${p.ref}`, name: p.by || tx('Anfitrião'), deck: p.name, n: p.n || 60, cols: [...cols].slice(0, 3), cover: cc ? art.src : null, show: !!p.show, mine: !!p.mine, list }
+  }), [r.players, data, map])
   const seatsRef = useRef(seats); seatsRef.current = seats
   const cardsOf = s => Object.entries(s.list || {}).map(([name, n]) => { const c = lookup(data, name); return { name, n, url: c ? img(c, 'small') : null } })
   useEffect(() => {

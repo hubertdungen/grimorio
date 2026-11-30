@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FORMAT } from './formats.js'
 import { Empty, Stars, PROV_TIP, TrophyStars, SrcFilter } from './ui.jsx'
 import { deckPoints, perfOf } from './trophyvalue.js'
-import { img, HUE, coverOf, colorsOf } from './data.js'
+import { HUE, coverOf, colorsOf } from './data.js'
+import { DeckArt } from './deckart.jsx'
 import Replay from './Board.jsx'
 import { DIFF_INFO } from './difficulty.js'
 import { tx, LOCALE } from './i18n.js'
@@ -64,7 +65,7 @@ function Row({ r, data, open, onOpen, showFmt, tro }) {
     <li>
       <button className={`rt-row ${open ? 'on' : ''}`} onClick={onOpen} aria-expanded={open}>
         <span className="rt-rank">#{r.rank_in_tier}<small>{tx('{p}.º geral', { p: r.rank })}</small></span>
-        <span className="rt-art" style={{ '--edge': edge.length > 1 ? `linear-gradient(135deg, ${edge.join(', ')})` : edge[0] }}>{c ? <img src={img(c, 'art_crop')} alt="" loading="lazy" /> : <span>✦</span>}</span>
+        <span className="rt-art" style={{ '--edge': edge.length > 1 ? `linear-gradient(135deg, ${edge.join(', ')})` : edge[0] }}><DeckArt data={data} cover={c?.n} id={r.key?.startsWith('deck:') ? r.key.slice(5) : null} empty={<span>✦</span>} /></span>
         <span className="rt-name"><b title={r.name}>{r.name}</b>
           <span><Stars r={{ ...r, prov: r.provisional, elo: Math.round(r.elo) }} /><i className={`badge ${r.friend ? 'ami' : r.community ? 'com' : r.kind}`}>{r.friend ? `🤝 ${r.friend}` : r.community ? tx('comunidade') : r.kind === 'meu' ? tx('meu') : 'meta'}</i>{showFmt && <i className="badge">{fmtName(r.format === 'casual' ? r.deck_format : r.format)}</i>}{r.provisional && <i className="badge prov" title={PROV_TIP}>{tx('provisório')}</i>}{tro}</span></span>
         <span className="rt-num wide">{Math.round(r.elo)}<small>Elo</small></span>

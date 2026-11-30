@@ -4,7 +4,8 @@ import { IL } from './icons.jsx'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.js'
-import { img, coverOf, colorsOf, HUE } from './data.js'
+import { coverOf, colorsOf, HUE } from './data.js'
+import { DeckArt } from './deckart.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -476,7 +477,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
             </div>}
             {n > 0 ? <ol className="tg-seats">{players.map((p, k) => (
               <li key={p.key} data-k={k} className={`tg-seat ${p.me ? 'me' : ''} ${dragK === k ? 'dragging' : ''}`} style={{ '--edge': edge(p.colors) }}>
-                <div className="tg-art" onPointerDown={e => dragStart(e, k)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd} title={tx('Arrasta para mudar a ordem')}>{data.byName.get(p.cover) ? <img src={img(data.byName.get(p.cover), 'art_crop')} alt="" loading="lazy" /> : <span>✦</span>}<i className="tg-seed" title="seed">{seeding === 'ordem' ? k + 1 : '?'}</i></div>
+                <div className="tg-art" onPointerDown={e => dragStart(e, k)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd} title={tx('Arrasta para mudar a ordem')}><DeckArt data={data} cover={p.cover} id={p.src === 'meus' ? p.ref : null} empty={<span>✦</span>} /><i className="tg-seed" title="seed">{seeding === 'ordem' ? k + 1 : '?'}</i></div>
                 <div className="tg-sbody">
                   <b className="tg-sname" title={p.name}>{p.name}</b>
                   <span className="tg-smeta"><span className={`tg-src src-${p.src === 'meta' ? 'meta' : p.fr ? 'ami' : 'meu'}`}>{p.src === 'meta' ? tx('📊 Meta') : p.fr ? `🤝 ${p.fr}` : tx('🧙 Meu')}</span>
@@ -765,7 +766,7 @@ function Generator({ data, onCreated }) {
             <span key={i} className={`gen-deck ${mine ? 'mine' : ''} ${t.me === i ? 'me' : ''}`} style={{ '--edge': edge(p.colors) }} role={mine ? 'button' : undefined} tabIndex={mine ? 0 : undefined}
               onPointerEnter={e => e.pointerType === 'mouse' && setPeek({ p, r: e.currentTarget.getBoundingClientRect() })} onPointerLeave={e => e.pointerType === 'mouse' && setPeek(null)}
               onClick={e => { const r = e.currentTarget.getBoundingClientRect(); if (e.nativeEvent.pointerType !== 'mouse') setPeek(pk => (pk?.p === p ? null : { p, r })); if (mine) setList(l => l.map((x, j) => (j === k ? { ...x, me: x.me === i ? -1 : i } : x))) }}
-              title={`${p.name} · ${p.src === 'meta' ? 'meta' : p.fr ? `🤝 ${p.fr}` : p.com ? tx('comunidade') : tx('meu')}${mine ? ` — ${t.me === i ? tx('jogas com este (clica para tirar)') : tx('clica para jogares com este')}` : ''}`}>{data.byName.get(p.cover) ? <img src={img(data.byName.get(p.cover), 'art_crop')} alt="" loading="lazy" /> : <i>✦</i>}{t.me === i && <b className="gen-eu">{tx('eu')}</b>}</span>) })}</div>
+              title={`${p.name} · ${p.src === 'meta' ? 'meta' : p.fr ? `🤝 ${p.fr}` : p.com ? tx('comunidade') : tx('meu')}${mine ? ` — ${t.me === i ? tx('jogas com este (clica para tirar)') : tx('clica para jogares com este')}` : ''}`}><DeckArt data={data} cover={p.cover} id={p.src === 'meus' ? p.ref : null} empty={<i>✦</i>} />{t.me === i && <b className="gen-eu">{tx('eu')}</b>}</span>) })}</div>
           <span className="row-btns gen-btns"><button onClick={() => redo(k)} disabled={busy} title={tx('Sortear este outra vez')}>🎲</button><button className="link small" onClick={() => setList(l => l.filter((_, i) => i !== k))}>{tx('tirar')}</button></span>
         </div>))}</div>}
     </section>
@@ -779,7 +780,7 @@ function GenPeek({ data, p, r, diffs, onClose }) {
   const below = r.bottom + 230 < window.innerHeight, d = diffs.find(x => x.id === p.difficulty)
   return (
     <div className="gen-peek" style={{ left, width: W, ...(below ? { top: r.bottom + 8 } : { bottom: window.innerHeight - r.top + 8 }), '--edge': edge(p.colors) }} onClick={onClose}>
-      <div className="gp-art">{c ? <img src={img(c, 'art_crop')} alt="" /> : <span>✦</span>}</div>
+      <div className="gp-art"><DeckArt data={data} cover={p.cover} id={p.src === 'meus' ? p.ref : null} empty={<span>✦</span>} /></div>
       <b>{p.name}</b>
       <span className="small">{p.src === 'meta' ? tx('📊 Meta') : p.fr ? `🤝 ${p.fr}` : p.com ? tx('🌐 Comunidade') : tx('🧙 Meu')}{c ? ` · ${tx('capa: {c}', { c: c.n })}` : ''}</span>
       <span className="gp-row">{p.colors ? <Mana cost={[...p.colors].map(x => `{${x}}`).join('')} /> : <Mana cost="{C}" />}{d && <span className="small muted">🤖 {dLabel(d)}</span>}</span>
@@ -1278,8 +1279,8 @@ function OwnTag({ p }) {  // a etiqueta por extenso, onde há espaço (classific
   return k ? <span className={`fmt-tag own own-${k}`}>{p.av ? <><PAv av={p.av} name={avName(p)} who={p.by} size={16} /> {avName(p) || OWN_I[k][1]}</> : <>{OWN_I[k][0]} {OWN_I[k][1]}</>}</span> : null
 }
 function Thumb({ data, p }) {
-  const c = p && data.byName.get(p.cover), k = ownOf(p, useContext(OwnCtx))
-  return <span className={`tp-thumb ${p?.src === 'meus' && !p.com ? 'mine' : ''}`} style={{ '--edge': edge(p?.colors || '') }}>{c ? <img src={img(c, 'art_crop')} alt="" loading="lazy" /> : null}
+  const k = ownOf(p, useContext(OwnCtx))
+  return <span className={`tp-thumb ${p?.src === 'meus' && !p.com ? 'mine' : ''}`} style={{ '--edge': edge(p?.colors || '') }}>{p && <DeckArt data={data} cover={p.cover} id={p.src === 'meus' ? p.ref : null} />}
     {p?.av ? <PAv av={p.av} name={avName(p)} who={p.by} size={18} cls="tp-own-av" title={avName(p) || OWN_I[k]?.[1]} />
       : k && <i className={`tp-own own-${k}`} title={OWN_I[k][1]} aria-label={OWN_I[k][1]}>{OWN_I[k][0]}</i>}</span>
 }
@@ -1538,11 +1539,11 @@ function Podium({ data, t }) {
   const step = n => (  // gauntlet: só o 1.º (os degraus vazios ficam invisíveis para o 1.º continuar ao centro)
     <div className={`pd-step pd-${n}`} style={t.podium.some(x => x.place === n) ? undefined : { visibility: 'hidden' }}>
       <div className="pd-decks">{t.podium.filter(x => x.place === n).map(x => {
-        const c = data.byName.get(x.cover), s1 = n === 1 && rec(x.i)
+        const s1 = n === 1 && rec(x.i)
         return (
           <div key={x.i} className={`pd-deck ${x.i === t.me ? 'me' : ''}`} style={{ '--edge': edge(x.colors || '') }} title={x.name}>
-            {x.src === 'meus' ? <button className="pd-open" onClick={() => showDeck(x.ref)} title={tx('Abrir na Biblioteca')}>{c ? <img src={img(c, 'art_crop')} alt="" /> : <span className="pd-noart">✦</span>}</button>
-              : c ? <img src={img(c, 'art_crop')} alt="" /> : <span className="pd-noart">✦</span>}
+            {x.src === 'meus' ? <button className="pd-open" onClick={() => showDeck(x.ref)} title={tx('Abrir na Biblioteca')}><DeckArt data={data} cover={x.cover} id={x.ref} empty={<span className="pd-noart">✦</span>} /></button>
+              : <DeckArt data={data} cover={x.cover} empty={<span className="pd-noart">✦</span>} />}
             <b>{n === 1 ? '👑 ' : ''}{x.name}</b>
             <span className="pd-sub"><OwnTag p={x} />{x.i === t.me && <i className="me-tag">{tx('eu')}</i>}{t.casual && <Fmt f={x.format} />}{s1 ? <small className="muted">{tx('{v}V {d}D', { v: s1.v, d: s1.d })}{s1.e ? ` ${tx('{e}E', { e: s1.e })}` : ''}</small> : null}</span>
           </div>
