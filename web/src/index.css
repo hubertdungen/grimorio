@@ -4849,3 +4849,5 @@ select.demote:hover { border-color: var(--gold); }
 /* capa com a arte própria (carta inteira): só a ilustração, sem moldura nem título (como .dbox-art img.own-art) */
 .deck-own { display: block !important; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
 .deck-own img { object-position: 50% 15% !important; transform: scale(1.22); }
+/* caixas em grelha: presa à caixa (a altura da carta inteira esticava a linha e via-se o título) */
+.tg-art > .deck-own, .gp-art > .deck-own { position: absolute; inset: 0; } .gp-art { position: relative; }
