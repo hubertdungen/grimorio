@@ -36,6 +36,8 @@ DIFFICULTIES = [
 # avalia só mão, vida, mana e campo (cemitério vale 0: Unmarked Grave nunca saía), copia o jogo sem a pilha (não
 # contraria nada; Force of Negation pelo custo alternativo falha ao pagar) e esgota os 2 GB de memória a meio da série.
 SEARCH = {"forte": "hybrid"}
+CLOCK_MAX = 3 * 3600  # «sem limite»: ainda assim um jogo encravado não pode prender a fila para sempre
+ON_TIME = ("auto", "draw", "life", "redo")
 SEARCH_CLOCK = 3  # margem para o relógio do Forge (até 900 s); a híbrida mede-se ao nível da Normal
 # formato da app -> tipo de jogo do Forge (-f); o resto joga-se como Constructed
 GAME_TYPE = {"commander": "Commander", "duel": "Commander", "paupercommander": "Commander", "predh": "Commander",
@@ -824,14 +826,16 @@ def parse_game(lines, result, decks=None, commanders=None):
             winner = side_of(x.group(2)) or "draw"
     # o Forge rebentou a meio (ex.: «Couldn't map Masked Vandal» na simulação de jogadas) e deu o jogo a alguém sem
     # ninguém perder: não conta como vitória nem derrota
-    crash = None if reason else next((l.strip() for l in lines if re.search(r"^(java\.lang\.|Exception in |\w+(Exception|Error): )", l.strip())), None)
+    timed = any(x.strip() == "Stopping slow match as draw" for x in lines)  # o relógio do jogo (-c) acabou
+    stall = next((x.strip()[15:] for x in lines if x.startswith("GRIMORIO|STALL|")), None)  # onde o Forge estava nessa altura
+    crash = None if reason or timed else next((l.strip() for l in lines if re.search(r"^(java\.lang\.|Exception in |\w+(Exception|Error): )", l.strip())), None)
     if crash:
         winner, reason = "draw", f"Jogo interrompido: o Forge falhou a meio ({crash[:140]})"
     multi = {}
     if len(pnames) > 2:  # lugares: o vencedor, os outros que ficaram em jogo, depois os eliminados do último ao primeiro
         alive = [x for x in pnames.values() if x not in out]
         multi = {"turns": t, "places": sorted(alive, key=lambda x: x != winner) + list(out)[::-1], "out": out}
-    return {"winner": winner, "crashed": bool(crash), "turns": turns or (t + 1) // 2, "ms": ms, "reason": reason, **multi,
+    return {"winner": winner, "crashed": bool(crash), **({"timeout": True} if timed else {}), **({"stall": stall[:1500]} if stall else {}), "turns": turns or (t + 1) // 2, "ms": ms, "reason": reason, **multi,
             "events": ev, "summary": summarize(ev, t, start_life, "".join(sorted(set(pnames.values())))), **({"exact": True} if exact else {})}
 
 
@@ -966,7 +970,8 @@ def submit(data_dir, body):
         games, clock = int(body.get("games") or 1), int(body.get("clock") or 120)
     except (TypeError, ValueError):
         raise ValueError("Jogos e relógio têm de ser números.")
-    cap = 900 if n == 2 else 1800  # uma mesa de Commander a quatro joga muitos mais turnos
+    exact = bool(body.get("clock_exact"))  # escolhido por quem joga: vale tal e qual
+    cap = CLOCK_MAX if exact else 900 if n == 2 else 1800  # uma mesa de Commander a quatro joga muitos mais turnos
     if not 1 <= games <= 10:
         raise ValueError("Número de jogos tem de estar entre 1 e 10.")
     if not 30 <= clock <= cap:
@@ -985,7 +990,7 @@ def submit(data_dir, body):
     if (n > 2 or casual or any(x != "none" for x in search)) and \
             not os.path.isfile(os.path.join(os.path.dirname(forge_dir(data_dir)), "forge-ext", "GrimorioSim.class")):
         raise ValueError("A dificuldade Forte, os jogos a 3–4 e o modo casual precisam do lançador do Grimório (build/forge/build.sh).")
-    if any(x != "none" for x in search):
+    if any(x != "none" for x in search) and not exact:
         clock = min(cap, clock * SEARCH_CLOCK)
     decks = {}
     for side, x in zip(sides, seats):
@@ -1021,7 +1026,7 @@ def submit(data_dir, body):
            "mode": mode, **({"casual": True} if casual else {}),
            # quem e o quê (o Laboratório vê os seus jogos a decorrer noutro separador/dispositivo: active())
            "src": body.get("_src"), "owner": body.get("_owner"), "names": {s: str(decks[s].get("name") or s.upper())[:80] for s in sides},
-           "_args": {"dir": jdir, "games": games, "clock": clock, "profiles": prof, "gtype": gtype,
+           "_args": {"dir": jdir, "games": games, "clock": clock, "on_time": game_time(body).get("on_time"), "profiles": prof, "gtype": gtype,
                      "search": search, "teams": teams, "mode": mode, **({"forte_off": True} if forte_off else {}),
                      "forge": fdir, "cards": cards,
                      **({"cmd_seats": [int(bool(decks[s].get("commanders"))) for s in sides],
@@ -1252,13 +1257,55 @@ def publish_live(jid, buf, a):
         pass  # a vista ao vivo é um extra; o resultado final não depende dela
 
 
+def game_time(d):
+    """Definições de tempo vindas do browser (Definições › Tempo, Laboratório, torneio, sala), limpas: clock = segundos por
+    jogo de bots (sem ela, o automático do formato), on_time = o que acontece no fim do tempo, afk = segundos que uma
+    pessoa tem para decidir na mesa estrita antes de desistir."""
+    out = {}
+    for k, lo, hi in (("clock", 60, CLOCK_MAX), ("afk", 60, 3600)):
+        try:
+            v = int(d.get(k) or 0)
+        except (TypeError, ValueError):
+            v = 0
+        if v:
+            out[k] = max(lo, min(hi, v))
+    if d.get("on_time") in ON_TIME[1:]:
+        out["on_time"] = d["on_time"]
+    return out
+
+
+def time_result(g, a):
+    """O relógio do jogo acabou: «draw» conta como empate, «life» ganha quem tem mais vida (empatados = empate), «redo» não
+    conta e o torneio repete-o. Automático: repete nas mesas de 3–4 e empata a dois, como sempre."""
+    if not g.get("timeout"):
+        return g
+    sides = list(a.get("setup") or {})
+    rule = a.get("on_time") if a.get("on_time") in ON_TIME[1:] else "redo" if len(sides) > 2 else "draw"
+    g.update(winner="draw", crashed=rule == "redo", reason="Tempo esgotado", time={"secs": a.get("clock"), "rule": rule})
+    last = ((g.get("summary") or {}).get("life") or [None])[-1]
+    if rule == "life" and last and len(last) == len(sides):
+        life, gone = dict(zip(sorted(sides), last)), set(g.get("out") or {})
+        team = dict(zip(SIDES, a.get("teams") or [])) or {s: s for s in sides}
+        tot = {}
+        for s in sides:
+            if s not in gone:
+                tot[team[s]] = tot.get(team[s], 0) + life[s]
+        top = [t for t, v in tot.items() if v == max(tot.values())]
+        if len(top) == 1:
+            alive = sorted((s for s in sides if s not in gone), key=lambda s: (team[s] != top[0], -life[s]))
+            g["winner"] = "a" if a.get("teams") and top[0] == team["a"] else alive[0]  # a minha equipa: «a» (multi_result)
+            if len(sides) > 2:
+                g["places"] = alive + [s for s in (g.get("places") or []) if s in gone]
+    return g
+
+
 def multi_result(g, a):
     """3–4 jogadores: modo e equipas no jogo; em equipas, `winner` = "a" quando ganha a tua equipa (mesmo que o teu
     deck tenha sido eliminado), senão o lado que o Forge deu como vencedor."""
     if len(a.get("setup") or {}) > 2:
         g["mode"] = a.get("mode")
         # todos contra todos não pode acabar com vários vencedores: o Forge parou o jogo a meio (erro ou tempo)
-        if not a.get("teams") and not g.get("crashed") and sum("has won because" in (e.get("txt") or "") for e in g["events"]) > 1:
+        if not a.get("teams") and not g.get("crashed") and not g.get("timeout") and sum("has won because" in (e.get("txt") or "") for e in g["events"]) > 1:
             g.update(crashed=True, winner="draw", reason="Jogo interrompido: o Forge parou-o com vários jogadores ainda em jogo")
     if a.get("teams"):
         g["teams"] = dict(zip(SIDES, a["teams"]))
@@ -1360,7 +1407,7 @@ def _play(jid, a, cmd, decks, use_ext, container=None):
         raise RuntimeError(f"O Forge não terminou em {timeout} s e foi parado.")
     if "Could not load deck" in out:
         raise RuntimeError("O Forge não conseguiu ler um dos decks.")
-    games = [multi_result({**parse_game(lines, res, a["cards"], cmd_of(a)), "setup": a.get("setup")}, a)
+    games = [time_result(multi_result({**parse_game(lines, res, a["cards"], cmd_of(a)), "setup": a.get("setup")}, a), a)
              for lines, res in split_games(out)]
     with open(os.path.join(os.path.dirname(os.path.dirname(a["dir"])), "last.log"), "w", encoding="utf-8") as f:
         f.write(out)  # saída crua do último trabalho, para depuração
@@ -1759,6 +1806,20 @@ def selfcheck():
              "Game Outcome: Ai(2)-B has lost because life total reached 0",
              "Game Outcome: Ai(1)-A has won because all opponents have lost",
              "Game Outcome: Ai(3)-C has lost because life total reached 0"]
+    # o relógio acabou (o Forge dá a vitória a todos): as três regras e o automático
+    tl = [x for x in lines if "GRIMORIO|L|" not in x and "has lost" not in x and "Life: " not in x]
+    tl[-1:] = ["Stopping slow match as draw", "java.lang.InterruptedException", "Life: Ai(3)-C 20 > 7"] + [f"Game Outcome: Ai({k})-{z} has won because all opponents have lost" for k, z in ((1, "A"), (2, "B"), (3, "C"))]
+    tg = parse_game(tl, "Game Result: Game 1 ended in a Draw! Took 900100 ms.", {"a": ["Goblin Guide"]})
+    assert tg["timeout"] and not tg["crashed"], tg["reason"]
+    for rule, crashed, win in ((None, True, "draw"), ("draw", False, "draw"), ("life", False, "draw"), ("redo", True, "draw")):
+        sa = {"setup": {"a": 1, "b": 1, "c": 1}, "clock": 900, "on_time": rule}
+        r = time_result(multi_result({**tg, "setup": sa["setup"]}, sa), sa)
+        assert (r["crashed"], r["winner"]) == (crashed, win) and r["time"]["secs"] == 900, (rule, r["crashed"], r["winner"])
+    lf = time_result({**tg, "summary": {"life": [[20, 31, 7]]}}, {"setup": {"a": 1, "b": 1, "c": 1}, "clock": 900, "on_time": "life"})
+    assert lf["winner"] == "b" and lf["places"] == ["b", "a", "c"] and not lf["crashed"], lf["places"]
+    lf = time_result({**tg, "summary": {"life": [[20, 31, 7, 25]]}}, {"setup": dict.fromkeys("abcd"), "teams": ["1", "2", "1", "2"], "on_time": "life"})
+    assert lf["winner"] == "b" and lf["places"][:2] == ["b", "d"], lf["places"]
+    assert game_time({"clock": "99999", "afk": 5, "on_time": "x"}) == {"clock": CLOCK_MAX, "afk": 60} and game_time({"clock": "z"}) == {}
     g = parse_game(lines, "Game Result: Game 1 ended in 99 ms. Ai(1)-A has won!", {"a": ["Goblin Guide", "Lightning Bolt"]})
     assert g["winner"] == "a" and g["turns"] == 2 and g["places"] == ["a", "b", "c"], (g["winner"], g["turns"], g.get("places"))
     assert g["out"] == {"c": {"t": 1, "by": "a", "why": "has lost because life total reached 0"},

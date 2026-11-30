@@ -5,6 +5,7 @@ import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, 
 import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
 import { tx, num, LANG } from './i18n.js'
+import { endWhy } from './gametime.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
 import { useColors, sideColors, Syms, keepOnScreen } from './ui.jsx'
 import { playEvent, play } from './sfx.js'
@@ -2401,7 +2402,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
         {score?.wins ? <ScoreN sc={score} ended={ended} game={game} who={who} fm={fm} /> : score ? <Score sc={score} ended={ended} winner={game.winner} a={mates.length ? [deckName, ...mates.map(k => who[k])].join(' + ') : deckName} b={mates.length ? tops.map(k => who[k]).join(' + ') : game.opp} fa={!mates.length && fm('a')} fb={!mates.length && fm('b')} />
           : formats ? <b>{S.map((k, j) => <span key={k}>{j ? (multi ? ' · ' : ' vs ') : ''}{who[k]} {fm(k)}</span>)}</b> : <b>{multi ? (game.teams ? [...new Set(S.map(k => game.teams[k]))].map(t => S.filter(k => game.teams[k] === t).map(k => who[k]).join(' + ')).join(' vs ') : S.map(k => who[k]).join(' · ')) : `${deckName} vs ${game.opp}`}</b>}
         {live && <span className="livepill">{tx('● a jogar')}</span>}
-        {!score && ended && <span className="muted small">{tx('jogo {g} · {r} no turno {t}', { g: game.g, r: pov !== 'a' ? (lost(game.winner) || game.winner === 'a' ? tx('venceu «{d}»', { d: who[game.winner] }) : tx('empate')) : game.winner === 'a' ? tx('vitória') : lost(game.winner) ? tx('derrota') : tx('empate'), t: game.turns })}</span>}
+        {!score && ended && <span className="muted small">{endWhy(game) ? `${endWhy(game).t} · ${tx('turno {t}', { t: game.turns })}` : tx('jogo {g} · {r} no turno {t}', { g: game.g, r: pov !== 'a' ? (lost(game.winner) || game.winner === 'a' ? tx('venceu «{d}»', { d: who[game.winner] }) : tx('empate')) : game.winner === 'a' ? tx('vitória') : lost(game.winner) ? tx('derrota') : tx('empate'), t: game.turns })}</span>}
       </div>
       <div className={`rp-ctrl ${more ? 'more' : ''}`}>
         <button onClick={() => go(0)} title={tx('Início')} aria-label={tx('Início')}>⏮</button>
@@ -2458,8 +2459,9 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           <ZoneFx s={s} data={data} quiet={fast || pos.jump} />
           {ended && (
             <div className={`endbanner ${game.stopped ? 'draw stopped' : !game.winner || game.winner === 'draw' ? 'draw' : pov === 'a' ? (game.winner === 'a' ? 'win' : 'loss') : !pov ? 'neutral' : game.winner === pov ? 'win' : 'loss'}`} role="status">
-              <b>{game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: who[game.winner], t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns })}</b>
-              {multi && game.places && !mates.length && <span>{game.places.map((k, j) => `${ord(j + 1)} ${short(who[k])}`).join(' · ')}</span>}
+              <b>{endWhy(game)?.t || (game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: who[game.winner], t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns }))}</b>
+              {endWhy(game) && <span>{endWhy(game).why}</span>}
+              {multi && game.places && !mates.length && (!endWhy(game) || endWhy(game).places) && game.winner !== 'draw' && <span>{game.places.map((k, j) => `${ord(j + 1)} ${short(who[k])}`).join(' · ')}</span>}
               <span>{tx('Vida final: {x}', { x: S.map(k => `${who[k]} ${lifeTxt(s[k].life)}`).join(' · ') })}</span>
               <span className="row-btns">
                 {next?.has && playing && next.auto && <Countdown key={`${game.g}-${next.secs}`} secs={next.secs} onDone={next.go} />}

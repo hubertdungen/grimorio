@@ -4851,3 +4851,6 @@ select.demote:hover { border-color: var(--gold); }
 .deck-own img { object-position: 50% 15% !important; transform: scale(1.22); }
 /* caixas em grelha: presa à caixa (a altura da carta inteira esticava a linha e via-se o título) */
 .tg-art > .deck-own, .gp-art > .deck-own { position: absolute; inset: 0; } .gp-art { position: relative; }
+/* ⏱ tempo dos jogos (Definições, Laboratório, torneio, sala) */
+.gtime { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 12px; margin: 8px 0; }
+.gtime label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); } .gtime select { width: 100%; min-width: 0; text-overflow: ellipsis; }

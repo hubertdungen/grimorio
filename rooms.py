@@ -180,7 +180,7 @@ def _start_livre(con, owner, rid, spec, players):
         ks = "abcd"[:len(order)]
         av = avatars.many(con, owner)
         sid = playnet.start_pvp(tournament.DATA, {k: key(x["by"]) for k, x in zip(ks, order)}, {k: flat(x["deck"]) for k, x in zip(ks, order)},
-                                {k: x["name"] for k, x in zip(ks, order)}, mode="2hg" if giant else "ffa", avs={k: av.get(x["by"]) for k, x in zip(ks, order)})
+                                {k: x["name"] for k, x in zip(ks, order)}, mode="2hg" if giant else "ffa", afk=sim.game_time(spec).get("afk") or playnet.AFK, avs={k: av.get(x["by"]) for k, x in zip(ks, order)})
         tid = "fp:" + sid
         con.execute("UPDATE rooms SET status='started', tid=? WHERE id=?", (tid, rid))
         LIVE.pop(rid, None)
@@ -268,6 +268,7 @@ def route(con, method, path, owner, body, guest=None):
             return guest_room(con, owner, guest, body if isinstance(body, dict) else {})
         d = body or {}
         spec = {k: d.get(k) for k in ("name", "type", "format", "casual", "bo", "third", "rounds", "seeding", "team", "cross", "hold", "free", "misto", "wait", "strict", "giant")}
+        spec.update(sim.game_time(d))
         players = [{**{k: p.get(k) for k in ("src", "ref", "difficulty", "cover", "colors", "me", "name", "plays")}, "by": "host"} for p in (d.get("players") or []) if isinstance(p, dict)]
         for p in players:  # sem nome (pedido pela API): o do deck guardado
             p["name"] = p["name"] or (p["src"] == "meus" and deck_ok(con, owner, p["ref"], None)) or None

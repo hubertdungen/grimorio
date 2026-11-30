@@ -15,6 +15,7 @@ import { aiCaveats } from './tests.js'
 import { ask } from './confirm.jsx'
 import { useRun, setRun, runState, stopRef, setLiveGame } from './labrun.js'
 import { tx, num, LOCALE } from './i18n.js'
+import { GameTime, simTime } from './gametime.jsx'
 
 // Até onde confiar nos testes: o que a IA do Forge joga mal neste deck (cada carta mostra-se ao passar e abre ao clicar)
 function Caveats({ c, data, deck, act }) {
@@ -153,7 +154,7 @@ export default function LabView({ data, deck, fmt, act, ctx, playFrom }) {
     for (let g = 1; g <= matches; g++) {
       if (stop.current) return
       setBusy(`${modeLabel(mode, fmt.cmd)} · ${tx('jogo {g}/{m}', { g, m: matches })}`)
-      const { job } = await j('/api/sim/run', { format: rules, casual, mode, games: 1, clock: cmdish ? 1500 : 900,
+      const { job } = await j('/api/sim/run', { format: rules, casual, mode, games: 1, ...simTime(cmdish ? 1500 : 900),
         seats: [{ deck: deckA, difficulty: diffA }, ...ds.map((d, i) => ({ deck: d, difficulty: seats[i].diff || diff }))] })
       setRun('job', job)
       let st
@@ -197,7 +198,7 @@ export default function LabView({ data, deck, fmt, act, ctx, playFrom }) {
           for (let g = 1; g <= bo && wa < Math.ceil(bo / 2) && wb < Math.ceil(bo / 2); g++) {
             if (stop.current) break outer
             setBusy(`${B.name} · ${tx('série {s}/{m} · jogo {g}', { s: m + 1, m: matches, g })}`)
-            const { job } = await j('/api/sim/run', { format: rules, casual, a: cur, b: B, games: 1, difficulty: diff, difficulty_a: diffA, clock: cmdish ? 600 : 300 })
+            const { job } = await j('/api/sim/run', { format: rules, casual, a: cur, b: B, games: 1, difficulty: diff, difficulty_a: diffA, ...simTime(cmdish ? 600 : 300) })
             setRun('job', job)
             let st
             let seen = null  // a última versão do jogo em curso (para o guardar se for parado a meio)
@@ -317,6 +318,7 @@ export default function LabView({ data, deck, fmt, act, ctx, playFrom }) {
               <select value={multi ? 1 : bo} onChange={e => setBo(+e.target.value)} disabled={multi}><option value={1}>{tx('Um jogo (Bo1)')}</option><option value={3}>{SIDE_FORMATS_NO.has(fmt.key) ? tx('Melhor de 3 (Bo3, sem sideboard neste formato)') : tx('Melhor de 3 (Bo3, com sideboard)')}</option><option value={5}>{SIDE_FORMATS_NO.has(fmt.key) ? tx('Melhor de 5 (Bo5, sem sideboard neste formato)') : tx('Melhor de 5 (Bo5, com sideboard)')}</option></select>
             </label>
             <label className="sl"><span>{multi ? tx('Jogos com esta mesa') : tx('Séries por adversário')} <b>{matches}</b></span><input type="range" min="1" max="5" value={matches} onChange={e => setMatches(+e.target.value)} /></label>
+            <GameTime />
             <label className="fmt"><span>{tx('Dificuldade do bot com o teu deck')}</span>
               <select value={diffA} onChange={e => setDiffA(e.target.value)}>{diffs.map(d => <option key={d.id} value={d.id}>{dLabel(d)}</option>)}</select>
               {DIFF_INFO[diffA] && <small className="muted">{DIFF_INFO[diffA].resumo}</small>}

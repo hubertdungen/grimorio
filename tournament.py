@@ -418,6 +418,8 @@ def record(st, m, g, gid):
     if m["b"] == "P":
         if win is None:
             m["draws"] = m.get("draws", 0) + 1
+            if g.get("time"):  # «empate» escolhido para o fim do tempo (ou vidas iguais): não se joga a mesa outra vez
+                return decide(st, m, "Tempo esgotado: 1 ponto a cada.")
             if m["draws"] > MAX_EXTRA:
                 decide(st, m, "Empates seguidos: 1 ponto a cada.")
             return
@@ -835,6 +837,7 @@ def create(owner, d):
             # os meus jogos jogo-os eu no Forge Play (1 contra 1 ou a minha mesa de 3–4, Commander incluído); os outros são
             # bot contra bot. Equipas (2 contra 2 / Two-Headed Giant) ficam de fora: o Forge Play não tem parceiro de equipa
             st["play_me"] = True
+        st.update(sim.game_time(d))  # tempo por jogo, o que acontece no fim dele e o tempo para decidir (mesa estrita)
         st["ranked"] = ranked_rule(st)
         # começo: START_WAIT s para apostar (ou, com hold, só quando o dono carregar em «Começar»)
         st.update(start_at=0 if st.get("free") else time.time() + START_WAIT, **({"hold": True} if d.get("hold") else {}))
@@ -1478,7 +1481,7 @@ def start_pvp(st, m, owner):
             av = avatars.many(c, owner)
     except sqlite3.Error:
         av = {}
-    sid = playnet.start_pvp(DATA, {"a": key(a), "b": key(b)}, decks, names, chooser=chooser(m, [a, b]), avs={s: av.get(by(i)) for s, i in (("a", a), ("b", b))})
+    sid = playnet.start_pvp(DATA, {"a": key(a), "b": key(b)}, decks, names, chooser=chooser(m, [a, b]), avs={s: av.get(by(i)) for s, i in (("a", a), ("b", b))}, afk=st.get("afk") or playnet.AFK)
     m.update(play=sid, seats=[a, b], by="host", pvp=True, table="fp:" + sid)
     m.pop("want", None)
 
@@ -1728,7 +1731,8 @@ def launch(con, tid, st, owner):
         decks[i] = apply_swaps(st["decks"][i], sw) if sw else st["decks"][i]
     cmd = sim.GAME_TYPE.get(st["format"], "Constructed") != "Constructed"
     body = {"format": st["format"], "casual": st.get("casual"), "mode": mode, "games": 1,
-            "clock": (1500 if cmd else 900) if len(seats) > 2 else (600 if cmd else 300),
+            "clock": st.get("clock") or ((1500 if cmd else 900) if len(seats) > 2 else (600 if cmd else 300)),
+            "clock_exact": bool(st.get("clock")), "on_time": st.get("on_time"),
             "seats": [{"deck": decks[i], "difficulty": st["players"][i]["difficulty"]} for i in seats]}
     try:
         m["job"], m["seats"] = sim.submit(DATA, body), seats

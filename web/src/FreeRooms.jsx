@@ -7,6 +7,7 @@ import { parseList } from './deck.js'
 import { Mana } from './ui.jsx'
 import ProfileImport from './ProfileImport.jsx'
 import { tx } from './i18n.js'
+import { GameTime, useGameTime, timeBody } from './gametime.jsx'
 import { BringMine } from './FriendRoom.jsx'
 import { AvFace, PAv } from './avatar.jsx'
 
@@ -72,8 +73,8 @@ const Opt = ({ on, set, b, s }) => <button type="button" role="radio" aria-check
 export function NewFreeRoom({ data, deckId, onRoom, all }) {  // all: os decks todos (um convidado no browser: os dele vêm marcados com `friend`)
   const [decks, setDecks] = useState(null), [name, setName] = useState(tx('Mesa livre')), [max, setMax] = useState(2), [strict, setStrict] = useState(false), [giant, setGiant] = useState(false), [deck, setDeck] = useState(deckId || ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { j('/api/decks').then(ds => { const mine = all ? ds : ds.filter(d => !d.friend); setDecks(mine); setDeck(v => (mine.some(d => d.id === v) ? v : mine[0]?.id || '')) }).catch(e => setErr(e.message)) }, [all])
-  const go = async () => { setBusy(true); setErr(''); try { const r = await post('/api/rooms', { type: 'livre', name, max: giant ? 4 : max, strict, giant, players: [{ src: 'meus', ref: deck }] }); onRoom(r.id) } catch (e) { setErr(e.message) } finally { setBusy(false) } }
-  const dk = decks?.find(d => d.id === deck), n = giant ? 4 : max
+  const go = async () => { setBusy(true); setErr(''); try { const r = await post('/api/rooms', { type: 'livre', name, max: giant ? 4 : max, strict, giant, ...timeBody(), players: [{ src: 'meus', ref: deck }] }); onRoom(r.id) } catch (e) { setErr(e.message) } finally { setBusy(false) } }
+  const dk = decks?.find(d => d.id === deck), n = giant ? 4 : max, { afk } = useGameTime()
   return (
     <section className="card on-form">
       <div className="on-form-set">
@@ -83,7 +84,8 @@ export function NewFreeRoom({ data, deckId, onRoom, all }) {  // all: os decks t
             <Opt on={!strict} set={() => setStrict(false)} b={`🃏 ${tx('Livre')}`} s={tx('Sem regras automáticas: cada um mexe nas suas cartas, como numa mesa a sério.')} />
             <Opt on={strict} set={() => setStrict(true)} b={`⚖ ${tx('Estrita')}`} s={tx('O Forge faz cumprir as regras e cada um joga no seu ecrã.')} />
           </div>
-          {strict && <p className="small nr-strict">⚖ {tx('Mesa estrita: com todas as regras do Forge (mana, pilha, combate, alvos), cada um no seu ecrã — 1 contra 1, todos contra todos a 3–4 ou Two-Headed Giant. Num deck de Commander o comandante entra no deck. Quem não decidir durante 5 minutos perde o jogo.')}</p>}
+          {strict && <p className="small nr-strict">⚖ {tx('Mesa estrita: com todas as regras do Forge (mana, pilha, combate, alvos), cada um no seu ecrã — 1 contra 1, todos contra todos a 3–4 ou Two-Headed Giant. Num deck de Commander o comandante entra no deck. Quem não decidir durante {n} minutos perde o jogo.', { n: afk })}</p>}
+          {strict && <GameTime bots={false} online />}
         </div>
         <div className="on-field" role="group" aria-label={tx('Jogadores')}><span>{tx('Jogadores')}</span>
           <div className="seg on-seg">{[2, 3, 4].map(k => <button key={k} type="button" className={n === k ? 'on' : ''} aria-pressed={n === k} disabled={giant} onClick={() => setMax(k)}>{k}</button>)}</div>

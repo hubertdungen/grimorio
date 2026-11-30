@@ -9,6 +9,7 @@ import { sfMode, setSfMode } from './data.js'
 import { useEffect, useRef, useState } from 'react'
 import { ask, ConfirmSettings } from './confirm.jsx'
 import { tx, num } from './i18n.js'
+import { GameTime } from './gametime.jsx'
 import { LangPick, ProfileManage } from './Profiles.jsx'
 import { MyAvatar } from './avatar.jsx'
 import { getStarLayers, setStarLayers, useColors, setColors, COLORS0 } from './ui.jsx'
@@ -358,6 +359,7 @@ export default function Settings({ prof, data, onClose, onSwitch, onNew }) {
       <section className="card"><h3>{tx('Língua')}</h3><LangPick />
         <p className="muted small">{tx('Os nomes e os textos das cartas ficam em inglês (dados do Scryfall).')} {tx('A escolha fica guardada neste browser.')}</p></section>
       <section className="card"><h3>{tx('Jogos do Forge ao mesmo tempo')}</h3><ForgeGames /></section>
+      <section className="card"><h3>⏱ {tx('Tempo dos jogos')}</h3><GameTime online /><p className="muted small">{tx('Vale para os próximos jogos do Laboratório, torneios e salas online; os que já estão a correr ficam com o tempo com que começaram.')}</p></section>
       <section className="card"><h3><IL n="bots" t={tx('🤖 Bots predefinidos')} /></h3><DefaultBots /></section>
       <section className="card"><h3>{tx('Som')}</h3><Sound /></section>
       <section className="card"><h3>{tx('Ecrã')}</h3><ScreenAwake /></section>

@@ -1111,6 +1111,22 @@ public class GrimorioSim {
         g1.subscribeToEvents(spy);
         if (giant) g1.subscribeToEvents(new Giant(g1));
         g1.getGameLog().addObserver((o, arg) -> spy.log());
+        // um jogo que chega ao limite de tempo: 2 s antes diz onde o Forge está (uma linha, para o registo e para o sim.py)
+        final int limit = mc.getRules().getSimTimeout();
+        final Thread where = new Thread(() -> {
+            try { Thread.sleep(Math.max(1, limit - 2) * 1000L); } catch (InterruptedException e) { return; }
+            for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+                StringBuilder b = new StringBuilder();
+                int k = 0;
+                for (StackTraceElement f : e.getValue()) if (f.getClassName().startsWith("forge.") || f.getClassName().startsWith("GrimorioSim")) {
+                    if (k++ >= 14) break;
+                    b.append(k > 1 ? " < " : "").append(f.getClassName().replaceAll("^.*\\.", "")).append('.').append(f.getMethodName()).append(':').append(f.getLineNumber());
+                }
+                if (k > 2) out("GRIMORIO|STALL|" + e.getKey().getName() + "|" + b);
+            }
+        });
+        where.setDaemon(true);
+        where.start();
         try {
             TimeLimitedCodeBlock.runWithTimeout(() -> {
                 mc.startGame(g1);
@@ -1121,6 +1137,7 @@ public class GrimorioSim {
         } catch (Exception | StackOverflowError e) {
             e.printStackTrace();
         } finally {
+            where.interrupt();
             if (sw.isStarted()) sw.stop();
             g1.setGameOver(GameEndReason.Draw);
         }

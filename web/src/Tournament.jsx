@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.js'
 import { coverOf, colorsOf, HUE } from './data.js'
 import { DeckArt } from './deckart.jsx'
+import { GameTime, timeBody, clockL, onTimeL } from './gametime.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -358,7 +359,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const openRoom = async () => {
     setBusy(true); setErr('')
     try {
-      await post('/api/rooms', { name: name.trim() || suggested, type, format, casual, hold, cross, bo: boOf, third, rounds: R, seeding, team, ...(free && { free: true }), ...(misto && { misto: true, wait }), ...((free || misto) && strict && { strict: true }),
+      await post('/api/rooms', { name: name.trim() || suggested, type, format, casual, hold, cross, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...(free && { free: true }), ...(misto && { misto: true, wait }), ...((free || misto) && strict && { strict: true }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name: nm, plays }) => ({ src, ref, difficulty, cover, colors, me, name: nm, plays })) })
       onRoom()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -366,7 +367,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const start = async () => {
     setBusy(true); setErr('')
     try {
-      const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team,
+      const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team, ...timeBody(),
         ...(type === 'equipas' && { table, bal_fmt: mixF && tops.balFmt, bal_elo: tops.balElo, same_fmt: mixF && !table && tops.sameFmt }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name }) => ({ src, ref, difficulty, cover, colors, me, name })) })  // name: a mensagem de erro diz qual
       onCreated(id)
@@ -447,6 +448,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
               {type === 'equipas' && <Field className="full" label={tx('As equipas jogam')} hint={team !== 2 ? tx('À mesma mesa só com equipas de 2 (o Forge joga até 4 lugares).') : tx('Tabuleiro a tabuleiro: cada deck joga um contra um com o do outro lado. À mesma mesa: os dois decks de cada equipa jogam juntos contra os dois da outra, num só jogo a quatro — com a vida de cada um, ou em Two-Headed Giant (vida partilhada, 30 por equipa; veneno da equipa, 15 = derrota; a equipa que começa não compra no 1.º turno; a equipa perde junta).')}>
                 <Seg wide label={tx('As equipas jogam')} value={table} onChange={v => setTop('table', v)} opts={[['', tx('Tabuleiro a tabuleiro')], ['equipas', tx('2 contra 2 à mesma mesa'), undefined, team !== 2], ['2hg', tx('Two-Headed Giant (vida partilhada)'), undefined, team !== 2 || !!F.cmd]]} /></Field>}
             </div>
+            <GameTime bots={!free} online={(free || misto) && strict} />
             {(type === 'elim' || type === 'equipas') && <div className="tg-tgls">
               {type === 'elim' && <Tgl on={third} set={setThird}>{tx('Jogo de 3.º lugar')}</Tgl>}
               {type === 'equipas' && <>
@@ -698,7 +700,7 @@ function Generator({ data, onCreated }) {
     let ok = 0
     for (const t of good) {
       try {
-        await post('/api/tournaments', { name: t.name, type: t.type, format: t.format, casual: t.casual, hold: ls('grimorio.torneio.hold') === '1', bo: t.bo, third: true, seeding: 'aleatorio', team: t.team,
+        await post('/api/tournaments', { name: t.name, type: t.type, format: t.format, casual: t.casual, hold: ls('grimorio.torneio.hold') === '1', bo: t.bo, third: true, seeding: 'aleatorio', team: t.team, ...timeBody(),
           cross: t.cross, ...t.tops, players: t.players.map(({ src, ref, difficulty, cover, colors }, i) => ({ src, ref, difficulty, cover, colors, me: i === t.me })) })
         ok++
       } catch (e) { setErr(`${t.name}: ${e.message}`) }
@@ -1077,6 +1079,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
         <div className="tl-chips">
           <span className="tl-chip"><b>{TYPES[t.type]?.[0]}</b></span>
           <span className="tl-chip">{t.casual ? tx('casual, regras de {f}', { f: FORMAT[t.format]?.name || t.format }) : FORMAT[t.format]?.name || t.format}</span>
+          {t.clock > 0 && <span className="tl-chip" title={onTimeL(t.on_time || 'auto')}>⏱ {clockL(t.clock)}</span>}
           <span className="tl-chip">{t.type === 'mesas' ? tx('um jogo por mesa') : `Bo${t.bo}`}</span>
           <span className="tl-chip">{tx('{n} decks', { n: P.length })}</span>
           {t.free ? <span className="tl-chip">🃏 {tx('mesa livre')}</span> : t.misto ? <span className="tl-chip">🎮 {tx('misto: pessoas e bots')}</span> : null}
