@@ -760,7 +760,8 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     const side = p => p && { life: p.life, poison: ctrs(p.counters).poison || 0, hand: p.hand?.length || 0, library: p.library || 0, gy: p.graveyard?.length || 0, ex: p.exile?.length || 0,
       perms: new Map((p.battlefield || []).map(c => [c.id, { ...(k => k && { n: c.name, ty: k.t, co: k.co ?? k.ci, pow: parseInt(k.pt) || 0 })(!c.hidden && lookup(data, c.name)), land: !!c.land, token: !!c.token, tapped: !!c.tapped, ctr: Object.values(c.counters || {}).reduce((n, x) => n + (+x || 0), 0) }])) }
     const snap = { turn: st.turn, active: st.active === me?.id ? 'a' : 'b', combat: /^COMBAT/.test(st.phase || ''), att: st.combat?.length || 0,
-      blk: (st.combat || []).reduce((n, x) => n + (x.blockers?.length || 0), 0), stack: st.stack?.length || 0, stackBy: top?.by === me?.id ? 'a' : 'b', stackCol: tc?.co ?? tc?.ci,
+      blk: (st.combat || []).reduce((n, x) => n + (x.blockers?.length || 0), 0), stack: st.stack?.length || 0, stackBy: top?.by === me?.id ? 'a' : 'b', stackCol: tc?.co ?? tc?.ci, stackKind: !top?.ability ? 'cast' : isTrigger(top.text) ? 'trigger' : 'activate',
+      atk: (st.combat || []).map(x => { const c = byId.get(x.att), k = c && lookup(data, c.name); return { id: x.att, kw: [...(k?.kw || []), ...(c?.kw || [])], pow: +String(c?.pt || k?.pt || '').split('/')[0] || 0 } }),
       over: ended, won: iWon, sides: { a: side(me), b: side(opp) } }
     if (snapRef.current) playDiff(snapRef.current, snap)
     snapRef.current = snap

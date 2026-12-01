@@ -386,7 +386,7 @@ def ko(st, m):
 
 # Condição de vitória de uma partida empatada (st["tie"]; sem ela, o empate normal de sempre):
 # pts   progresso rumo à vitória somado dos jogos (a conta das estrelas vermelhas, ratings.progress)
-# life  soma da vida final dos jogos · clock contra-relógio: quem ganhou em menos rondas · all os três, à maioria
+# life  soma da vida final dos jogos · clock contra-relógio: quem ganhou em menos tempo de jogo (ms do Forge; sem eles, rondas) · all os três, à maioria
 # extra jogos a mais até desempatar (MAX_EXTRA) · seed o melhor seed/lugar na lista
 TIES = ("pts", "life", "clock", "all", "extra", "seed")
 TIE_W = {"all": 0.5, "pts": 0.4, "life": 0.3, "clock": 0.3}  # quanto a decisão mexe no resultado que conta para os ratings
@@ -407,13 +407,22 @@ def metrics(st, m, g):
     return out
 
 
+def pace(m):
+    """Como se mede a velocidade dos jogos desta partida: em ms se todos os ganhos têm duração, senão em rondas (turnos do
+    Forge a dividir pelos jogadores) — jogos de pessoas e os de antes não a guardam."""
+    h, won = len(m["p"]) // 2, [x for x in m["g"] if x.get("w") is not None and not x.get("x")]
+    if won and all(x.get("ms") for x in won):
+        return "ms", lambda x: x["ms"]
+    return "r", lambda x: math.ceil(x["t"] / (2 * h)) if x.get("t") else None
+
+
 def fastest(m):
-    """[melhor ronda em que cada equipa ganhou um jogo | None]: turnos do Forge a dividir pelos jogadores."""
-    h, best = len(m["p"]) // 2, [None, None]
+    """[o jogo mais rápido que cada equipa ganhou | None], na medida de pace(m)."""
+    h, best, f = len(m["p"]) // 2, [None, None], pace(m)[1]
     for x in m["g"]:
-        if x.get("w") is not None and x.get("t") and not x.get("x"):
-            k, r = m["p"].index(x["w"]) // h, math.ceil(x["t"] / (2 * h))
-            best[k] = r if best[k] is None else min(best[k], r)
+        if x.get("w") is not None and not x.get("x") and (v := f(x)) is not None:
+            k = m["p"].index(x["w"]) // h
+            best[k] = v if best[k] is None else min(best[k], v)
     return best
 
 
@@ -448,7 +457,7 @@ def decide(st, m, note=None):
     if m["w"][0] != m["w"][1]:
         k = 0 if m["w"][0] > m["w"][1] else 1
     elif (tb := tiebreak(st, m))[0] is not None:
-        k, m["tie"] = tb[0], {"r": st["tie"], "v": tb[1]}
+        k, m["tie"] = tb[0], {"r": st["tie"], "v": tb[1], **({"u": "ms"} if st["tie"] == "clock" and pace(m)[0] == "ms" else {})}
     elif ko(st, m) or st.get("tie") == "seed":
         sd = st.get("seed") or range(st["n"])
         k, m["tb"] = (0 if sd[m["p"][0]] < sd[m["p"][1]] else 1), 1  # desempate pelo seed
@@ -466,6 +475,7 @@ def record(st, m, g, gid):
                    **({"h": 1} if g.get("human") else {}),  # jogado por pessoas (Forge Play ou mesa livre)
                    **({"r": 1} if g.get("snaps") else {}),  # … mas com fotografias do estado: dá para rever
                    **({"sb": m["sb"]} if m.get("sb") else {}),
+                   **({"ms": int(g["ms"])} if g.get("ms") else {}),  # quanto durou: o contra-relógio
                    **({"tm": 1} if g.get("time") else {}),  # acabou pelo relógio: pesa menos nos ratings
                    **(metrics(st, m, g) if st.get("tie") in TIE_W and m["b"] != "P" and not g.get("crashed") else {})})
     if g.get("crashed"):
@@ -488,13 +498,14 @@ def record(st, m, g, gid):
     counted = sum(1 for x in m["g"] if not x.get("x"))
     tie = st.get("tie")
     if tie == "clock" and st["bo"] == 3 and m["w"] == [1, 1] and counted == 2:
-        # contra-relógio à melhor de 3: quem responde tem de ganhar em menos rondas; senão perde já a partida
+        # contra-relógio à melhor de 3: quem responde tem de ganhar em menos tempo; senão perde já a partida
         h, (g1, g2) = len(m["p"]) // 2, [x for x in m["g"] if not x.get("x")]
-        if g1.get("t") and g2.get("t"):
-            r1, r2 = (math.ceil(x["t"] / (2 * h)) for x in (g1, g2))
+        u, f = pace(m)
+        r1, r2 = f(g1), f(g2)
+        if r1 is not None and r2 is not None:
             if r2 >= r1:
                 k = m["p"].index(g1["w"]) // h
-                m["tie"] = {"r": "clock", "v": [r1, r2] if k == 0 else [r2, r1]}
+                m["tie"] = {"r": "clock", "v": [r1, r2] if k == 0 else [r2, r1], **({"u": "ms"} if u == "ms" else {})}
                 return m.update(st="done", win=m["p"][k * h], lose=m["p"][(1 - k) * h])
     extra = MAX_EXTRA if tie == "extra" or ko(st, m) and not tie else 0
     if max(m["w"]) > st["bo"] // 2 or counted >= st["bo"] + extra or tie == "extra" and counted >= st["bo"] and m["w"][0] != m["w"][1]:
@@ -1956,6 +1967,9 @@ def selfcheck():
     assert m["st"] == "done" and m["win"] == m["p"][0], m  # respondeu mais devagar: perde
     st, m = tie_series("clock", 3, [(0, 10, [1, 0]), (1, 8, [0, 1])])
     assert m["st"] != "done", m  # respondeu mais depressa: há 3.º jogo
+    for x, ms in zip(m["g"], (90000, 60000)):  # com a duração guardada vale o tempo, não as rondas
+        x["ms"] = ms
+    assert pace(m)[0] == "ms" and fastest(m) == [90000, 60000] and tiebreak({**st, "tie": "clock"}, m) == (1, [90000, 60000])
     st, m = tie_series("extra", 2, [(0, 9, [1, 0]), (1, 9, [0, 1]), (1, 9, [0, 1])])
     assert m["win"] == m["p"][1], m
     st, m = tie_series("pts", 2, [(0, 9, [20, 0]), (1, 9, [8, -9])][:1] + [(1, 9, [0, 20])])

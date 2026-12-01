@@ -258,6 +258,7 @@ function ensure() {
     master = chain(ctx, cfg.vol)
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {})
+  warm()
   return ctx
 }
 if (HAS) {
@@ -271,8 +272,8 @@ if (HAS) {
 const MAX = 3, GAP = { tap: 70, untap: 70, draw: 60, damage: 50, counters: 60, pump: 60, mill: 80, token: 80, trigger: 60, shuffle: 120, combat: 300 }
 const VIP = new Set(['turn', 'win', 'loss', 'tie', 'eliminated', 'match', 'champion'])  // passam sempre (exceto repetição < 1,2 s)
 const recent = [], lastAt = {}
-function admit(kind, now, real) {  // real: gravações, nunca em rajada (o mesmo som a cada 220 ms, e 90 ms entre quaisquer dois)
-  if (real && !VIP.has(kind) && (now - (lastAt[kind] ?? -1e9) < 220 || now - (recent.at(-1) ?? -1e9) < 90)) return false
+function admit(kind, now, real) {  // real: gravações, nunca em rajada (o mesmo som a cada 220 ms, e 45 ms entre quaisquer dois)
+  if (real && !VIP.has(kind) && (now - (lastAt[kind] ?? -1e9) < 220 || now - (recent.at(-1) ?? -1e9) < 45)) return false
   if (now - (lastAt[kind] ?? -1e9) < (VIP.has(kind) ? 1200 : GAP[kind] ?? 35)) return false
   while (recent.length && now - recent[0] > 100) recent.shift()
   if (!VIP.has(kind) && recent.length >= MAX) return false
@@ -299,7 +300,9 @@ function loadClip(kind, then) {
     .then(ab => Promise.all(bank[kind].map(([o, l]) => c.decodeAudioData(ab.slice(o, o + l)))))
     .then(bs => {
       n.b = bs
-      n.lead = bs.map(b => { const d = b.getChannelData(0); let i = 0; while (i < d.length && i < 4000 && Math.abs(d[i]) < 0.004) i++; return Math.max(0, i - 40) / b.sampleRate })  // o silêncio que o mp3 põe no início
+      // onde o som arranca mesmo (20% da força máxima, em janelas de 2,5 ms): o silêncio que o mp3 e a gravação põem antes
+      // atrasava-o 30 a 200 ms em relação à animação
+      n.lead = bs.map(b => { const d = b.getChannelData(0), W = Math.round(b.sampleRate * 0.0025), E = []; for (let i = 0; i + W <= d.length; i += W) { let q = 0; for (let j = 0; j < W; j++) q += d[i + j] ** 2; E.push(Math.sqrt(q / W)) } const m = Math.max(...E), k = E.findIndex(v => v > m * 0.2); return Math.max(0, k * W - b.sampleRate * 0.004) / b.sampleRate })
       n.st = 'ok'; n.then?.(); n.then = null
     }).catch(() => { n.st = 'bad'; setTimeout(() => delete clips[kind], 60000) })
 }
@@ -309,8 +312,8 @@ let warmed = false
 function warm() {
   if (warmed || cfg.pack === 'classic') return
   warmed = true
-  const q = WARM.filter(k => bank[k]), next = () => { const k = q.shift(); if (k) { loadClip(k); setTimeout(next, 350) } }
-  setTimeout(next, 1200)
+  const q = WARM.filter(k => bank[k]), next = () => { const k = q.shift(); if (k) { loadClip(k); setTimeout(next, 45) } }  // todos no 1.º gesto (~0,8 MB): a 1.ª vez de cada som ficava calada
+  setTimeout(next, 60)
 }
 function playClip(kind, { gain = 1, side, dest, rate = 1, when = 0, tag } = {}) {
   const n = clips[kind], c = ctx
@@ -331,17 +334,23 @@ function playClip(kind, { gain = 1, side, dest, rate = 1, when = 0, tag } = {}) 
   return true
 }
 // ---------- conjunto discreto: poucas gravações; o que não está aqui fica calado (menos os momentos grandes) ----------
-const ALIAS = { mulligan: 'shuffle', search: 'shuffle', pump: 'counters', orbHit: 'damage' }
+const ALIAS = { mulligan: 'shuffle', search: 'shuffle', pump: 'counters', orbHit: 'damage', trigger: 'stack_trig', activate: 'stack_act', counter: 'countered' }
+// o ataque soa à maneira de quem ataca: a palavra-chave mais característica, o tamanho, ou o golpe simples
+const ATK_KW = [['Flying', 'k_flying'], ['Haste', 'k_haste'], ['Trample', 'k_trample'], ['Double strike', 'k_double'], ['First strike', 'k_first'], ['Deathtouch', 'k_death'], ['Menace', 'k_menace'], ['Lifelink', 'k_lifelink'], ['Vigilance', 'k_vigil']]
+export const attackKind = (kw, pow) => ATK_KW.find(([k]) => (kw || []).includes(k))?.[1] || (pow >= 6 ? 'k_big' : 'attack')
 const MOMENTS = new Set(['win', 'loss', 'tie', 'match', 'champion', 'eliminated'])  // raros: a versão clássica
 export function pickSound(kind, o = {}) {
   if (kind === 'damage' && Math.abs(o.amount || 0) >= 5) return 'damage_big'
+  if (kind === 'attack') return attackKind(o.kw, o.pow)
+  if (kind === 'resolve' && /Instant|Sorcery/.test(o.type || '')) return 'stack_out'  // permanentes: a carta a pousar
+  if (kind === 'resolve' && !o.type) return 'stack_out'
   if (kind === 'token' && /Treasure|Gold|Coin/i.test(o.name || '')) return 'treasure'
   return ALIAS[kind] || kind
 }
 
 // play('damage', {amount: 3, side: 'b'}); opts: amount, colour ('R', 'WU'…), type (linha de tipo), name, pow, burn, side ('a'…'d')
 export function play(kind, opts = {}) {
-  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1, real = cfg.pack !== 'classic', k = real ? pickSound(kind, opts) : kind
+  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1, real = cfg.pack !== 'classic', k = real ? (p => (bank[p] ? p : kind))(pickSound(kind, opts)) : kind
   if (gv <= 0 || cfg.off?.[k] || (real ? !bank[k] && !MOMENTS.has(kind) : !fn)) return false  // calado, ou não existe neste conjunto
   const c = ensure()
   if (!c || c.state !== 'running') return false  // suspenso: não se acumula para soar tudo de uma vez depois
@@ -371,6 +380,10 @@ export function preview(kind, tag) {
 }
 export const tagsOf = k => (bank[k] || []).map(x => x[3])
 
+// o dano só bate quando o projétil chega (Board.jsx DamageFx: 460 ms); sem animações, logo
+const calmFx = () => HAS && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+function later(kind, o) { if (!HAS || calmFx()) return play(kind, o); setTimeout(() => play(kind, o), 470); return true }
+
 // ---------- eventos do tabuleiro ----------
 // a alta velocidade (≥ 4×) calam-se os sons miúdos; o que muda o jogo continua a soar
 const MINOR = new Set(['tap', 'untap', 'phase', 'draw', 'trigger', 'activate', 'resolve', 'counters', 'pump', 'mill', 'search', 'attach', 'goad', 'player'])
@@ -384,14 +397,14 @@ export function playEvent(ev, s, data, { speed = 1 } = {}) {
   prevEv = ev
   if (!ev || !cfg.on || (speed >= (cfg.pack !== 'classic' ? 2.5 : 4) && MINOR.has(ev.k))) return false
   const side = ev.p, card = ev.card && data?.byName?.get(ev.card)
-  const o = { side, colour: card?.co ?? card?.ci, type: card?.t?.split(' // ')[0], name: ev.card, pow: parseInt(card?.pt) || 0 }
+  const o = { side, colour: card?.co ?? card?.ci, type: card?.t?.split(' // ')[0], name: ev.card, pow: parseInt(card?.pt) || 0, kw: [...(card?.kw || []), ...((s && ev.id != null && s.sides?.flatMap(k => s[k]?.perms || []).find(p => p.fid === ev.id)?.kw) || [])] }
   switch (ev.k) {
     case 'turn': return play('turn', { side })
     case 'phase': return ev.ph === 'combat' && play('combat', { side })
     case 'mulligan': return ev.card !== 'kept' && play('mulligan', { side })
     case 'cast': return play('cast', o)
     case 'resolve': return play('resolve', o)
-    case 'damage': return play('damage', { amount: ev.n, side: ev.target in PAN ? ev.target : side, burn: !ev.combat && /R/.test(o.colour || '') })
+    case 'damage': return later('damage', { amount: ev.n, side: ev.target in PAN ? ev.target : side, burn: !ev.combat && /R/.test(o.colour || '') })
     case 'life': {
       const d = s?.fx?.life?.d ?? 0
       if (d > 0) return play('lifegain', { side })
@@ -423,9 +436,9 @@ export function diffSounds(a, b) {
   if (b.over && !a.over) { play(b.won ? 'win' : 'loss'); return r }
   if (b.turn !== a.turn) play('turn', { side: b.active })
   else if (b.combat && !a.combat) play('combat', { side: b.active })
-  if (b.stack > a.stack) play('cast', { side: b.stackBy, colour: b.stackCol })
+  if (b.stack > a.stack) play(b.stackKind || 'cast', { side: b.stackBy, colour: b.stackCol })
   else if (b.stack < a.stack) play('resolve', {})
-  if (b.att > a.att) play('attack', { side: b.active })
+  if (b.att > a.att) { const n = (b.atk || []).find(x => !(a.atk || []).some(y => y.id === x.id)); play('attack', n ? { side: b.active, kw: n.kw, pow: n.pow } : { side: b.active }) }
   if (b.blk > a.blk) play('block', {})
   for (const k of Object.keys(b.sides)) {
     const x = a.sides[k], y = b.sides[k]
@@ -452,7 +465,7 @@ export function diffSounds(a, b) {
   }
   return r
 }
-export const playDiff = (a, b) => cfg.on && diffSounds(a, b).forEach(([k, o]) => play(k, o))
+export const playDiff = (a, b) => cfg.on && diffSounds(a, b).forEach(([k, o]) => (k === 'damage' ? later(k, o) : play(k, o)))
 
 // mesa livre: uma entrada nova do registo (freetable.py _log) → o som da réplica. side: o lado da entrada ('a'…);
 // isLand(nome): para um terreno soar como terreno ao entrar no campo
