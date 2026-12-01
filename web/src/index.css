@@ -901,7 +901,14 @@ input[type=range]:disabled { opacity: .45; cursor: default; }
 .ribbon.by-c span { border-left-color: var(--pc); } .ribbon.by-d span { border-left-color: var(--pd); }
 .blog li.p-c { border-color: var(--pc); } .blog li.p-d { border-color: var(--pd); }
 .opps { display: grid; grid-template-columns: repeat(var(--np), minmax(0, 1fr)); gap: 6px; align-items: start; }
-.mine.withmate { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; align-items: end; }
+.mine.withmate { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; }
+.view.board .opps, .view.board .mine.withmate { align-items: stretch; }  /* réplicas: as mesas lado a lado com a mesma altura; as criaturas encostam ao centro */
+.view.board :is(.opps, .mine.withmate) > .bside { align-content: space-between; }
+/* Two-Headed Giant: uma esfera da equipa no meio, entre os dois jogadores */
+.opps.giant, .mine.withmate.giant { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); gap: 0 4px; }
+.team-orb.mid { position: relative; left: auto; top: auto; translate: none; align-self: center; justify-self: center; z-index: 4; } .team-orb.mid .orb { width: 96px; height: 96px; } .team-orb.mid .orb b { font-size: 30px; }
+@media (max-width: 1100px) { .opps.giant, .mine.withmate.giant { grid-template-columns: minmax(0, 1fr) 78px minmax(0, 1fr); } .team-orb.mid .orb { width: 70px; height: 70px; } .team-orb.mid .orb b { font-size: 22px; } }
+.rp-dw { white-space: nowrap; }
 .table.multi .bname > b { color: var(--t); }
 .table.multi .bside { border-color: color-mix(in srgb, var(--t) 22%, transparent); }
 .table.multi .bside.act { border-color: rgba(242, 184, 75, .55); }
@@ -4919,3 +4926,6 @@ select.demote:hover { border-color: var(--gold); }
 .eb-match .best { color: #7ee2a8; font-weight: 700; } .eb-match .use td { background: #f2b84b1c; } .eb-match small { font-size: 12px; overflow-wrap: anywhere; }
 .snd-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); } .snd-row > b { font-size: 13px; } .snd-list .on { border-color: var(--gold); } .snd-list input { margin: 0 4px 0 2px; }
 @media (max-width: 600px) { .snd-row { grid-template-columns: minmax(0, 1fr); } }
+/* computador: as duas gavetas na mesma linha (adversários à esquerda, a tua equipa à direita): em baixo ficava fora do ecrã */
+.view.board:not(.compact) > .fp-drawer.bottom { order: 0; flex: none; align-self: flex-end; width: auto; max-width: 48%; margin-top: -45px; border: 0; background: none; }
+.view.board:not(.compact) > .fp-drawer.top { flex: none; padding-right: 50%; } .view.board:not(.compact) > .fp-drawer .fp-dall { display: none; }

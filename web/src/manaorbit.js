@@ -6,7 +6,7 @@ const MAX = 12  // por lado; a mais vão direto para a esfera
 const motes = []  // {k, c, el, st: 'fly'|'orbit'|'join'|'pop', x, y, vx, vy, a, r}
 let raf = 0, last = 0
 const hostOf = () => document.fullscreenElement || document.webkitFullscreenElement || document.body
-export const orbOf = k => [...document.querySelectorAll(`.bside.p-${k} .orb:not(.orb-proxy)`)].find(e => e.getBoundingClientRect().width > 4) || null
+export const orbOf = k => [...document.querySelectorAll(`:is(.bside, .team-orb).p-${k} .orb:not(.orb-proxy)`)].find(e => e.getBoundingClientRect().width > 4) || null
 export const floating = k => motes.filter(m => m.k === k && (m.st === 'fly' || m.st === 'orbit'))
 
 // a mini-esfera que chegou (ou nasceu) perto da esfera: passa a ser desta folha

@@ -699,13 +699,13 @@ export function DrawerChip({ name, life, poison, cmd, hand, perms, out, on, turn
 }
 // equipas / Two-Headed Giant: uma esfera maior partilhada a meio da mesa (Definições › Mesa) — a vida da equipa (no 2HG é uma só,
 // noutras equipas a soma) e reage a dano, vida e veneno de qualquer dos aliados
-export function TeamOrb({ ks, names = [], s, data, fx, start = 30, giant, fast }) {
+export function TeamOrb({ ks, names = [], s, data, fx, start = 30, giant, fast, mid }) {  // mid: no meio da fila da equipa, entre os dois jogadores (réplicas de Two-Headed Giant)
   const oc = useContext(OrbCtx), zs = ks.map(k => s[k]).filter(Boolean)
   if (!zs.length) return null
   const life = giant ? zs[0].life : zs.reduce((n, z) => n + (z.life || 0), 0), poison = giant ? zs[0].poison || 0 : Math.max(0, ...zs.map(z => z.poison || 0))
   const lk = ks.find(k => fx.life?.p === k), hk = ks.find(k => fx.player?.p === k)
-  return <div className="team-orb" title={tx('Vida da equipa: {p}', { p: names.filter(Boolean).join(' + ') })}>
-    <Orb env={orbEnv(ks[0], s, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], zs[0], data, oc, names[0])} side={ks[0]} dead={life <= 0 ? 'dmg' : null} />
+  return <div className={`team-orb ${mid ? `mid ${ks.map(k => `p-${k}`).join(' ')}` : ''}`} title={tx('Vida da equipa: {p}', { p: names.filter(Boolean).join(' + ') })}>
+    <Orb env={orbEnv(ks[0], s, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], zs[0], data, oc, names[0])} side={ks[0]} dead={ks.map(k => s.out?.[k]).find(Boolean) || (life <= 0 ? 'dmg' : poison >= (giant ? 15 : 10) ? 'psn' : null)} />
     <small>{tx('Equipa')}</small></div>
 }
 // mesa compacta (useGameFocus): ☰ mostra/esconde as barras da app (áreas, deck, parar o jogo); ⋯ abre a gaveta do painel
@@ -1193,7 +1193,7 @@ export function StackLinks({ s, data }) {
           if (!from) return
           const card = lookup(data, x.card), col = spellCol(card)
           const zn = effectZone(x.text) || (x.text ? null : effectZone(card?.o))  // a zona de que o efeito trata (moer → biblioteca…)
-          const pl = k => (zn && zoneAt(root, k, zn)) || root.querySelector(`.bside.p-${k} .orb`)
+          const pl = k => (zn && zoneAt(root, k, zn)) || root.querySelector(`:is(.bside, .team-orb).p-${k} .orb`)
           const tos = [...(x.tc || []).map((k, i) => root.querySelector(`.pc[data-z="k:${k}"]`) || root.querySelector(`.fp-hand [data-h="${k}"]`) || (x.tcz?.[i] && zoneAt(root, ...x.tcz[i])) || root.querySelector(`.stk[data-si]:not([data-si="${j}"])`)),
             ...(x.tp || []).map(pl),
             ...(!x.tc?.length && !x.tp?.length && x.target ? [/^[a-d]$/.test(x.target) ? pl(x.target) : byName(x.target)] : [])]
@@ -1296,7 +1296,7 @@ export function DamageFx({ hits, data }) {
     const at = el => { const q = (el?._proxy || el)?.getBoundingClientRect(); return q?.width ? [(q.left + q.width / 2 - r.left) / sc + root.scrollLeft, (q.top + q.height / 2 - r.top) / sc + root.scrollTop] : null }
     const mid = [root.clientWidth / 2 + root.scrollLeft, root.clientHeight / 2 + root.scrollTop]
     const stk = name => root.querySelector(name ? `.stk[data-z="n:${CSS.escape(name)}"]` : '.stackfx') || root.querySelector('.stackfx')
-    const elOf = t => (t?.card != null ? root.querySelector(`.pc[data-z="k:${t.card}"]`) : t?.side ? root.querySelector(`.bside.p-${t.side} .orb`) : t?.stack ? stk(t.name) : null)
+    const elOf = t => (t?.card != null ? root.querySelector(`.pc[data-z="k:${t.card}"]`) : t?.side ? root.querySelector(`:is(.bside, .team-orb).p-${t.side} .orb`) : t?.stack ? stk(t.name) : null)
     let lag = 0
     hits.forEach(h => {
       if (done.current.has(h.key)) return
@@ -1656,7 +1656,7 @@ function fetchedFly(el, lib, cols) {
 function manaFly(el, cols, k, delay, max = 2) {
   const r = (el.querySelector('.pc-rot') || el).getBoundingClientRect()
   if (!r.width) return
-  const t = document.querySelector('.stackfx .stk.top') || document.querySelector(`.bside.p-${k} .orb:not(.orb-proxy)`), q = t?.getBoundingClientRect()
+  const t = document.querySelector('.stackfx .stk.top') || document.querySelector(`:is(.bside, .team-orb).p-${k} .orb:not(.orb-proxy)`), q = t?.getBoundingClientRect()
   if (!q?.width) return
   const host = fxHost(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2
   const orb = t.classList.contains('orb') ? t : null
@@ -1868,7 +1868,7 @@ export function ZoneFx({ s, data, quiet }) {
           delete fetching.current[k]
           fetchedFly(el, zoneEl(k, 'library'), fq.cols)
         }
-        if (!p.tapped && SHOCK.test(c.o || '')) { shockFx(el, landCols(c), document.querySelector(`.bside.p-${k} .orb:not(.orb-proxy)`)); setTimeout(() => play('atk_thunder'), 380) }
+        if (!p.tapped && SHOCK.test(c.o || '')) { shockFx(el, landCols(c), document.querySelector(`:is(.bside, .team-orb).p-${k} .orb:not(.orb-proxy)`)); setTimeout(() => play('atk_thunder'), 380) }
         else if (!p.tapped && FAST.test(c.o || '')) landFx(el, 'fast', landCols(c))
         if (!SHOCK.test(c.o || '') && !FAST.test(c.o || '')) landEnter(el, c, k, s, data)
       }
@@ -1926,12 +1926,12 @@ function EmblemChip({ z }) {
   )
 }
 
-export function Hud({ k, z, name, fmt, s, data, fx, fast, start, openZone, top, hand, bet, bot, own, openLib, av }) {  // av: a imagem de perfil de quem joga este lado (avatar.jsx)  // openLib: clicar na biblioteca (mesa livre: comprar)  // bet: as minhas apostas neste deck (torneios)  // hand: a mão fica nesta linha, ao centro (em baixo a nossa, em cima a do adversário)
+export function Hud({ k, z, name, fmt, s, data, fx, fast, start, openZone, top, hand, bet, bot, own, openLib, av, noOrb }) {  // noOrb: a vida está na esfera da equipa; av: a imagem de perfil de quem joga este lado (avatar.jsx)  // openLib: clicar na biblioteca (mesa livre: comprar)  // bet: as minhas apostas neste deck (torneios)  // hand: a mão fica nesta linha, ao centro (em baixo a nossa, em cima a do adversário)
   const cmdDmg = Object.entries(z.cmdDmg || {}), im = useImg(), oc = useContext(OrbCtx)
   return (
     <div className={`bhud ${hand ? 'withhand' : ''}`}>
-      <Orb env={orbEnv(k, s, data)} life={z.life} d={fx.life?.p === k ? fx.life.d : 0} hit={fx.player?.p === k} step={s.i} fast={fast} start={start} poison={z.poison} psnHit={fx.player?.p === k && fx.player?.psn} pmax={s.giant ? 15 : 10} dmg={s.dmg?.pl?.[k] || 0} look={orbLook(k, z, data, oc, name)} side={k}
-        dead={s.out?.[k] || (z.life <= 0 ? 'dmg' : (z.poison || 0) >= (s.giant ? 15 : 10) ? 'psn' : Object.values(z.cmdDmg || {}).some(n => n >= 21) ? 'cmd' : z.out || s.lost === k ? (z.library === 0 ? 'mill' : 'lose') : null)} />
+      {!noOrb && <Orb env={orbEnv(k, s, data)} life={z.life} d={fx.life?.p === k ? fx.life.d : 0} hit={fx.player?.p === k} step={s.i} fast={fast} start={start} poison={z.poison} psnHit={fx.player?.p === k && fx.player?.psn} pmax={s.giant ? 15 : 10} dmg={s.dmg?.pl?.[k] || 0} look={orbLook(k, z, data, oc, name)} side={k}
+        dead={s.out?.[k] || (z.life <= 0 ? 'dmg' : (z.poison || 0) >= (s.giant ? 15 : 10) ? 'psn' : Object.values(z.cmdDmg || {}).some(n => n >= 21) ? 'cmd' : z.out || s.lost === k ? (z.library === 0 ? 'mill' : 'lose') : null)} />}
       <div className="bname">
         <b title={name}>{av && <PAv av={av} name={name} size={20} cls="bname-av" />}{name}</b>
         <span className="chips">
@@ -1975,7 +1975,7 @@ export function Hud({ k, z, name, fmt, s, data, fx, fast, start, openZone, top, 
   )
 }
 
-export function Side({ k, name, s, data, fx, att, top, fast, start, openZone, hand, compact, who, hit, formats, bets, bots, place, order, owns, free, mat, av }) {  // free: cartas pousadas à mão fora das filas (Forge Play: {key: {x, y}}, o centro em fração do lado)  // hand: a mão vai ao centro da faixa dos terrenos; place/order: arrumação à mão (Forge Play: {key: 'front'|'lands'|'others'} e {key: posição})
+export function Side({ k, name, s, data, fx, att, top, fast, start, openZone, hand, compact, who, hit, formats, bets, bots, place, order, owns, free, mat, av, noOrb }) {  // free: cartas pousadas à mão fora das filas (Forge Play: {key: {x, y}}, o centro em fração do lado)  // hand: a mão vai ao centro da faixa dos terrenos; place/order: arrumação à mão (Forge Play: {key: 'front'|'lands'|'others'} e {key: posição})
   const z = s[k]  // compact: um de 3–4 jogadores (cartas mais pequenas); hit: está a ser atacado
   const all = s.sides.flatMap(x => s[x].perms)
   const pairs = combatPairs(all)  // bloqueios: cada atacante bloqueado com um número e uma cor, os bloqueadores com os mesmos
@@ -1994,7 +1994,7 @@ export function Side({ k, name, s, data, fx, att, top, fast, start, openZone, ha
       {others.length > 0 && <Row perms={others} data={data} fx={fx} att={att} cls="others" groupable={p => p.token} quiet={fast} />}
     </div>
   )
-  const hud = <Hud k={k} z={z} name={name} fmt={formats?.[k]} s={s} data={data} fx={fx} fast={fast} start={start} openZone={openZone} top={top} hand={hand} bet={bets?.[k]} bot={bots?.[k]} own={owns?.[k]} av={av} />
+  const hud = <Hud k={k} z={z} name={name} fmt={formats?.[k]} s={s} data={data} fx={fx} fast={fast} start={start} openZone={openZone} top={top} hand={hand} bet={bets?.[k]} bot={bots?.[k]} own={owns?.[k]} av={av} noOrb={noOrb} />
   const { arts } = useContext(Arts), art = useMemo(() => ({ arts, k }), [arts, k])
   useEffect(() => { const t = Date.now(); for (const p of z.perms) seenAt.set(p.key, t) })
   // alinhamento das filas (Definições › Mesa), igual nos dois lados do ecrã: os terrenos alinham-se no espaço à esquerda
@@ -2415,7 +2415,9 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const ownOf = d => (!d ? null : d.friend ? 'ami' : d.community ? 'com' : d.source === 'MTGTop8' || d.source === 'EDHREC' || 'archetype' in d ? 'meta' : 'meu')
   const own = owns || (game.decks && Object.fromEntries(Object.entries(game.decks).map(([k, d]) => [k, ownOf(d)])))  // Laboratório: dos decks do jogo
   const sD = { ...s, dmg: replayDmg(evs, i, states) }  // o dano do combate em curso marcado nas cartas
-  const sp = { formats, s: sD, data, fx, att, fast: fast || pos.jump, start, openZone, bets, bots, owns: own }
+  const gOrb = !!giant && !rDrawers  // Two-Headed Giant: uma esfera por equipa, ao centro da fila dela, no lugar das duas pequenas
+  const teamOrb = ks => <TeamOrb ks={ks} names={ks.map(k => who[k])} s={s} data={data} fx={fx} fast={fast || pos.jump} start={start} giant mid />
+  const sp = { noOrb: gOrb, formats, s: sD, data, fx, att, fast: fast || pos.jump, start, openZone, bets, bots, owns: own }
   const oppHand = k => game.exact && <Hand z={s[k]} data={data} quiet={fast || pos.jump} exact opp hidden={hands !== 'ambas'} label={mates.includes(k) ? tx('Mão do parceiro') : null} />
   return (
     <Arts.Provider value={art}><div ref={boardRef} className={`view board ${compact ? 'compact' : thin ? 'thin' : ''} ${live ? 'live' : ''} ${fast ? 'fast' : ''} ${pos.jump ? 'instant' : ''} ${fast || pos.jump ? 'quiet' : ''} ${px ? 'px' : ''}`} style={px ? { ...sideVars, ...minCardVars(px) } : sideVars}
@@ -2447,6 +2449,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           <input type="range" className="rp-scrub" min="0" max={evs.length} value={i} onChange={e => { setPlaying(false); go(+e.target.value) }} aria-label={tx('Posição no jogo')} />
         </div>
         <span className="muted small">{i}/{evs.length}</span>
+        {multi && !compact && <button className="rp-dw" aria-pressed={rDrawers} onClick={() => { setRAll(rDrawers); setFpPrefs({ multi: rDrawers ? 'all' : 'drawers' }) }} title={rDrawers ? tx('Ver todos os jogadores ao mesmo tempo') : tx('Gavetas: tu e um adversário de cada vez')}>{rDrawers ? `⊞ ${tx('Todos')}` : `⊟ ${tx('Gavetas')}`}</button>}
         {!compact && <button className="rp-flat" onClick={flat} aria-pressed={thin} title={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')} aria-label={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')}>{thin ? '▾' : '▴'}</button>}
       </div>
       {rDrawers && <div className="fp-drawer top" role="group" aria-label={tx('Adversários')}>{tops.map(k => rChip(k))}
@@ -2457,7 +2460,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
         <div className={`table ${multi && !rDrawers ? 'multi' : ''} ${track && pov ? `track-${pov}` : ''} ${S.some(k => s[k]?.perms?.some(p => p.attacking)) ? 'combat-on' : ''}`}>
           {rDrawers ? <Side key={rFocus} k={rFocus} name={who[rFocus]} {...sp} top who={who} hit={hit.has(rFocus)} hand={oppHand(rFocus)} />
             : multi
-            ? <div className="opps" style={{ '--np': tops.length }}>{tops.map(k => <Side key={k} k={k} name={who[k]} {...sp} top compact={tops.length > 2} who={who} hit={hit.has(k)} hand={oppHand(k)} />)}</div>
+            ? <div className={`opps ${gOrb ? 'giant' : ''}`} style={{ '--np': tops.length }}>{tops.map((k, j) => <Fragment key={k}>{gOrb && j === 1 && teamOrb(tops)}<Side k={k} name={who[k]} {...sp} top compact={tops.length > 2} who={who} hit={hit.has(k)} hand={oppHand(k)} /></Fragment>)}</div>
             : <Side k="b" name={game.opp} {...sp} top hand={oppHand('b')} />}
           <div className="bmid">
             <div className="phases" style={{ '--n': PHASES.length, '--x': Math.max(0, ph) }}>
@@ -2476,7 +2479,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           {(() => {
             const me = <Side k="a" name={deckName} {...sp} who={multi ? who : null} hit={hit.has('a')} hand={<Hand z={s.a} data={data} quiet={fast || pos.jump} exact={!!game.exact} hidden={hands === 'nenhuma'} />} />
             if (rDrawers) return rMate ? <Side key={rMate} k={rMate} name={who[rMate]} {...sp} who={who} hit={hit.has(rMate)} hand={oppHand(rMate)} /> : me
-            return mates.length ? <div className="mine withmate">{me}{mates.map(k => <Side key={k} k={k} name={who[k]} {...sp} compact={mates.length > 1} who={who} hit={hit.has(k)} hand={oppHand(k)} />)}</div> : me
+            return mates.length ? <div className={`mine withmate ${gOrb ? 'giant' : ''}`}>{me}{gOrb && teamOrb(['a', ...mates])}{mates.map(k => <Side key={k} k={k} name={who[k]} {...sp} compact={mates.length > 1} who={who} hit={hit.has(k)} hand={oppHand(k)} />)}</div> : me
           })()}
           <CombatLinks s={s} />
           <StackLinks s={s} data={data} />
