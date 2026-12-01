@@ -84,6 +84,14 @@ const tableL = v => (v === 'equipas' ? tx('2 contra 2 à mesma mesa') : v ? tx('
 const BO2 = ['suico', 'liga', 'grupos', 'rei', 'equipas', 'gauntlet']  // como tournament.BO2_OK
 const MIN_PER_GAME = 1  // medido: ~45 s por jogo de Pauper no Forge, com o arranque da JVM
 const ls = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v) } catch { return null } }
+// listas de que o ecrã precisa (decks, meta, ratings): com tempo limite e novas tentativas; uma ligação que pendura ou cai
+// deixava as fontes todas apagadas sem dizer porquê
+async function jr(url, tries = 4) {
+  for (let k = 1; ; k++) {
+    try { return await j(url, { signal: AbortSignal.timeout(12000) }) } catch (e) { if (k >= tries) throw e }
+    await new Promise(r => setTimeout(r, 800 * k))
+  }
+}
 async function j(url, opts) {
   const r = await fetch(url, opts)
   const d = await r.json().catch(() => ({}))
@@ -246,15 +254,27 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const [addTab, setAddTabS] = useState(() => (['acaso', 'escolher', 'campeoes'].includes(ls('grimorio.torneio.juntar')) ? ls('grimorio.torneio.juntar') : 'acaso'))
   const setAddTab = v => { setAddTabS(v); ls('grimorio.torneio.juntar', v) }
   const [pickSrc, setPickSrc] = useState('meu'), [q, setQ] = useState('')
-  useEffect(() => { j('/api/sim/difficulties').then(setDiffs).catch(() => {}); j('/api/decks').then(setAllMine).catch(() => {}) }, [])
+  const [ld, setLd] = useState({ decks: 'wait', meta: 'wait' }), [again, setAgain] = useState(0)  // listas: wait | ok | bad
+  useEffect(() => {
+    let on = true
+    const st = v => on && setLd(x => ({ ...x, decks: v }))
+    st('wait'); jr('/api/sim/difficulties').then(x => on && setDiffs(x)).catch(() => {}); jr('/api/decks').then(x => { if (on) { setAllMine(x); st('ok') } }).catch(() => st('bad'))
+    return () => { on = false }
+  }, [again])
   useEffect(() => { if (!mixF) setPlayers([]) }, [format, mixF])
   useEffect(() => {
     setMeta([])
     const fs = [mf, ...(cross ? CROSS[format].filter(f => CASUAL_META.includes(f)) : [])]
-    Promise.all(fs.map(f => j(`/api/sim/opponents?format=${f}`).then(l => l.map(o => ({ ...o, of: f }))).catch(() => []))).then(ls => setMeta(ls.flat()))
-  }, [mf, cross, format])
+    let on = true
+    setLd(x => ({ ...x, meta: 'wait' }))
+    Promise.allSettled(fs.map(f => jr(`/api/sim/opponents?format=${f}&top=60`).then(l => l.map(o => ({ ...o, of: f }))))).then(rs => {
+      if (!on) return  // já se mudou de formato: a lista que chegou tarde não serve
+      setMeta(rs.flatMap(r => r.value || [])); setLd(x => ({ ...x, meta: rs.some(r => r.status === 'rejected') ? 'bad' : 'ok' }))
+    })
+    return () => { on = false }
+  }, [mf, cross, format, again])
   useEffect(() => {
-    j(`/api/ratings?format=${format}`).then(r => setStars(Object.fromEntries((Array.isArray(r) ? r : r.rows || []).filter(x => x?.key).map(x => [x.key, { ...x, prov: x.provisional, deck: undefined }]))))
+    jr(`/api/ratings?format=${format}`).then(r => setStars(Object.fromEntries((Array.isArray(r) ? r : r.rows || []).filter(x => x?.key).map(x => [x.key, { ...x, prov: x.provisional, deck: undefined }]))))
       .catch(() => setStars({}))
   }, [format])
   const [team, setTeam] = useState(2)  // equipas: decks por equipa
@@ -317,10 +337,21 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const add = async (src, o) => {
     if (n >= max) return setErr(tx('Este tipo leva no máximo {m} participantes.', { m: max }))
     setErr(''); const e = await entry(src, o, allDiff).catch(() => null)
-    if (e) setPlayers(p => [...p, e]); else setErr(tx('«{d}» tem cartas que não são legais em {f}.', { d: o.name, f: F.name }))
+    if (e) setPlayers(p => (p.length >= max ? p : [...p, e])); else setErr(tx('«{d}» tem cartas que não são legais em {f}.', { d: o.name, f: F.name }))
   }
   const inStars = (s, id) => { const x = stars[rkey(s, id)]?.stars; return x == null ? unrated : x >= smin && x <= smax }
+  // «Preencher»: um pedido de cada vez (clicar outra vez enquanto corria somava tudo a dobrar: 41 de 40), os decks entram à
+  // medida que chegam e um que falhe ou demore dá lugar a outro
+  const [filling, setFilling] = useState(null), fillRun = useRef(0)  // {a: entraram, b: pedidos}
+  useEffect(() => { fillRun.current++; setFilling(null) }, [format, type, mixF])  // mudou o formato ou o sistema: o que vinha a caminho já não serve
   const fill = async () => {
+    if (filling) return
+    const run = ++fillRun.current
+    setFilling({ a: 0, b: Math.max(0, Math.min(fillN, max) - n) })
+    try { await fillNow(() => fillRun.current === run) } catch (e) { setErr(e.message) } finally { if (fillRun.current === run) setFilling(null) }
+  }
+  const soon = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tempo')), ms))])
+  const fillNow = async live => {
     const used = new Set(players.map(p => `${p.src}:${p.ref}`))
     const want = Math.min(fillN, max) - n
     if (want <= 0) return
@@ -328,14 +359,27 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
     const byKey = Object.fromEntries([...mine.map(o => [rkey('meus', o.id), ['meus', o]]), ...meta.map(o => [rkey('meta', o.id), ['meta', o]])])
     // pede todos os candidatos já baralhados (os sem rating vêm como 3,0★ com games 0) e filtra aqui: «sem rating» entra
     // pela caixa, independentemente do intervalo de estrelas
-    const picked = casual ? null : await j(`/api/ratings/pick?format=${format}&n=999&min=0&max=6&sources=${srcsOn.join(',') || 'meta'}`)
+    const picked = casual ? null : await soon(j(`/api/ratings/pick?format=${format}&n=999&min=0&max=6&sources=${srcsOn.join(',') || 'meta'}`), 15000)
       .then(r => (Array.isArray(r) ? r.filter(x => (x.games ? x.stars >= smin && x.stars <= smax : unrated)).map(x => byKey[x.key] || (x.src === 'meta' && ['meta', { id: x.ref, name: x.name }])).filter(Boolean) : null)).catch(() => null)
     const pool = (picked || [...mine.filter(okMine).map(o => ['meus', o]), ...(srcsOn.includes('meta') ? meta.map(o => ['meta', o]) : [])]
       .filter(([s, o]) => inStars(s, o.id)).sort(() => Math.random() - 0.5))
       .filter(([s, o]) => !used.has(`${s}:${o.id}`) && (!favOnly || s === 'meta' || o.fav))  // favoritos: só nos meus/comunidade
     if (pool.length < want) setErr(tx('Só há {k} decks diferentes com esta fonte e estas estrelas: preenchi o que deu.', { k: pool.length })); else setErr('')
-    const add = await Promise.all(mixTake(pool, want, weights, META_MIN).map(([s, o]) => entry(s, o, allDiff).catch(() => null)))
-    setPlayers(p => [...p, ...add.filter(Boolean)])
+    const first = mixTake(pool, want, weights, META_MIN), spare = pool.filter(x => !first.includes(x))
+    let got = 0, lost = 0
+    const one = async x => {
+      for (; x && live(); x = spare.shift()) {
+        const e = await soon(entry(x[0], x[1], allDiff), 20000).catch(() => null)
+        if (!live()) return
+        if (e) {
+          got++; setFilling({ a: got, b: want })
+          return setPlayers(p => (p.length >= max || p.some(y => y.src === e.src && y.ref === e.ref) ? p : [...p, e]))
+        }
+        lost++
+      }
+    }
+    await Promise.all(first.map(one))
+    if (live() && got < want) setErr(lost ? tx('Entraram {a} de {b}: {k} decks não responderam a tempo ou não são legais aqui. Tenta outra vez.', { a: got, b: want, k: lost }) : tx('Só há {k} decks diferentes com esta fonte e estas estrelas: preenchi o que deu.', { k: pool.length }))
   }
   const setP = (k, v) => setPlayers(p => p.map((x, i) => (i === k ? { ...x, ...v } : x)))
   const move = (k, d) => setPlayers(p => { const q = [...p], t = q[k]; q[k] = q[k + d]; q[k + d] = t; return q })
@@ -525,7 +569,10 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
                     <Tgl on={favOnly} set={setFavOnly} hint={tx('Só os decks que marcaste com ★ na Biblioteca')}>★ {tx('só favoritos')}</Tgl>
                   </div>
                 </div>
-                <button className="primary tg-fill" onClick={fill} disabled={n >= Math.min(fillN, max)}>🎲 {tx('Preencher')}{n < Math.min(fillN, max) ? ` · +${Math.min(fillN, max) - n}` : ''}</button>
+                {(ld.decks !== 'ok' || ld.meta !== 'ok') && <p className={`small ${ld.decks === 'bad' || ld.meta === 'bad' ? 'bad-t' : 'muted'}`} role="status">
+                  {ld.decks === 'bad' || ld.meta === 'bad' ? <>{tx('Não consegui carregar {x} (o servidor não respondeu).', { x: [ld.decks === 'bad' && tx('os teus decks'), ld.meta === 'bad' && tx('os decks do meta')].filter(Boolean).join(' · ') })} <button className="link small" onClick={() => setAgain(x => x + 1)}>{tx('Tentar outra vez')}</button></>
+                    : <>⏳ {tx('A carregar as listas de decks…')}</>}</p>}
+                <button className="primary tg-fill" onClick={fill} disabled={!!filling || ld.decks === 'wait' || ld.meta === 'wait' || n >= Math.min(fillN, max)} aria-busy={!!filling}>🎲 {filling ? tx('A preencher… {a}/{b}', filling) : <>{tx('Preencher')}{n < Math.min(fillN, max) ? ` · +${Math.min(fillN, max) - n}` : ''}</>}</button>
               </div>}
               {addTab === 'escolher' && <div className="tg-pane">
                 <div className="tg-row">
@@ -624,7 +671,7 @@ function Generator({ data, onCreated }) {
   const cache = useRef({})  // por formato: meta e estrelas; por deck do meta: o deck (para a capa e as cores)
   useEffect(() => { j('/api/sim/difficulties').then(setDiffs).catch(() => {}); j('/api/decks').then(setAllMine).catch(() => setAllMine([])) }, [])
   const once = (k, f) => (cache.current[k] ??= f().catch(e => { delete cache.current[k]; throw e }))
-  const metaOf = f => once(`m:${f}`, () => j(`/api/sim/opponents?format=${f}`))
+  const metaOf = f => once(`m:${f}`, () => j(`/api/sim/opponents?format=${f}&top=60`))
   const starsOf = f => once(`s:${f}`, () => j(`/api/ratings?format=${f}`).then(r => Object.fromEntries((Array.isArray(r) ? r : r.rows || []).filter(x => x?.key).map(x => [x.key, x.stars]))).catch(() => ({})))
   const deckOf = (src, o) => (src === 'meus' ? Promise.resolve(o) : once(`d:${o.id}`, () => j(`/api/sim/opponents/${encodeURIComponent(o.id)}`)))
   const ids = diffs.map(d => d.id).filter(x => x !== 'random')

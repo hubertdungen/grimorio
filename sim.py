@@ -1463,6 +1463,25 @@ def parse_mtgo(text):
     return main, side
 
 
+EDH_TOP = 60  # decks médios do EDHREC à escolha nos torneios (o Laboratório mostra os primeiros 15)
+_warm = threading.Lock()
+
+
+def warm_edh(data_dir, slugs):
+    """Vai buscar por trás, um a um e devagar, os decks médios que ainda não estão na cache: o «Preencher» de um torneio
+    grande não fica à espera do EDHREC."""
+    if not _warm.acquire(blocking=False):
+        return
+    try:
+        for s in slugs:
+            path = os.path.join(data_dir, "edhrec", f"avg-{s}.json")
+            if not os.path.isfile(path) or time.time() - os.path.getmtime(path) > 7 * 86400:
+                opponent(data_dir, f"edhrec-{s}")
+                time.sleep(1)
+    finally:
+        _warm.release()
+
+
 def opponents(data_dir, fmt, top=12):
     if fmt in META_FORMATS:
         meta_dir = os.path.join(data_dir, "meta")
@@ -1489,14 +1508,16 @@ def opponents(data_dir, fmt, top=12):
         def fetch():
             cl = get_json("https://json.edhrec.com/pages/commanders/year.json")["container"]["json_dict"]["cardlists"]
             return [{"slug": c["sanitized"], "name": c["name"], "decks": c.get("num_decks", 0)}
-                    for c in cl[0]["cardviews"][:30]]
+                    for c in cl[0]["cardviews"][:EDH_TOP]]
         try:
-            cmds = cached(os.path.join(cache_dir, "sim-commanders.json"), 7, fetch)
+            cmds = cached(os.path.join(cache_dir, f"sim-commanders-{EDH_TOP}.json"), 7, fetch)
         except Exception:
             return []
-        total = sum(c["decks"] for c in cmds) or 1
+        total = sum(c["decks"] for c in cmds[:30]) or 1
+        if top > 15:
+            threading.Thread(target=warm_edh, args=(data_dir, [c["slug"] for c in cmds[:top]]), daemon=True).start()
         return [{"id": f"edhrec-{c['slug']}", "name": f"{c['name']} (deck médio)", "source": "EDHREC",
-                 "archetype": c["name"], "share": round(c["decks"] / total, 4)} for c in cmds[:15]]
+                 "archetype": c["name"], "share": round(c["decks"] / total, 4)} for c in cmds[:max(15, top)]]
     return []
 
 

@@ -413,7 +413,7 @@ def candidates(con, fmt, owner, sources=("meu", "meta")):
     if "meta" in sources:
         for f in sim.META_FORMATS + ("commander",) if cas else (fmt,):
             try:
-                os_ = sim.opponents(DATA, f, top=META_TOP)
+                os_ = sim.opponents(DATA, f, top=sim.EDH_TOP if f in sim.EDH_FORMATS else META_TOP)
             except Exception:  # o EDHREC sem rede e sem cache
                 os_ = []
             out += [{"key": f"meta:{o['id']}", "kind": "meta", "src": "meta", "ref": o["id"], "name": o["name"], "owner": "",

@@ -654,7 +654,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/sim/difficulties":
                 return self.json([{"id": i, "label": l, "description": d} for i, _, l, d in sim.DIFFICULTIES])
             if p == "/api/sim/opponents":
-                return self.json(sim.opponents(ARGS.data_dir, q.get("format", [""])[0]))
+                return self.json(sim.opponents(ARGS.data_dir, q.get("format", [""])[0], **({"top": min(sim.EDH_TOP, int(q["top"][0]))} if re.fullmatch(r"\d{1,3}", q.get("top", [""])[0]) else {})))
             if p == "/api/sim/runs":
                 with db() as con:
                     rows = con.execute("SELECT id, ts, label, summary FROM sim_runs WHERE deck_id=? AND owner=? ORDER BY ts DESC",
