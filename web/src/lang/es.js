@@ -3860,7 +3860,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge pedía una elección sin ninguna opción válida: siguió sin ella.",
   "Sem cartas para escolher — continuar": "No hay cartas para elegir — continuar",
   "Aspeto das partículas": "Aspecto de las partículas",
-  "Ganha quem venceu um jogo em menos tempo (a duração do jogo). Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "Gana quien venció una partida en menos tiempo (la duración). En Bo3, la respuesta tiene que ser más rápida o se pierde.",
+  "Ganha quem venceu um jogo em menos turnos. Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "Gana quien venció una partida en menos turnos. En Bo3, la respuesta tiene que ser más rápida o se pierde.",
   "vitória mais rápida": "victoria más rápida",
   "a bater: {v}": "a batir: {v}",
   "Pilha: gatilho": "Pila: disparo",

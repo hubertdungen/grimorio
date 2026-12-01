@@ -3868,7 +3868,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
-  "Ganha quem venceu um jogo em menos tempo (a duração do jogo). Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "Whoever won a game in less time (how long the game took) wins. In Bo3, the reply has to be faster, or the match is lost.",
+  "Ganha quem venceu um jogo em menos turnos. Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "Whoever won a game in fewer turns wins. In Bo3, the reply has to be faster, or the match is lost.",
   "vitória mais rápida": "fastest win",
   "a bater: {v}": "to beat: {v}",
   "Pilha: gatilho": "Stack: trigger",

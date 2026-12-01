@@ -7,7 +7,7 @@ import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.j
 import { coverOf, colorsOf, HUE } from './data.js'
 import { DeckArt } from './deckart.jsx'
 import { timeBody, clockL, onTimeL } from './gametime.jsx'
-import { paceOf, MatchEnd, MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
+import { turnL, MatchEnd, MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -996,7 +996,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
       const prev = m.g.slice(0, x.k).filter(y => !y.x)
       const score = names.length === 2 ? { a: prev.filter(y => y.w === g.seats[0]).length, b: prev.filter(y => y.w === g.seats[1]).length, g: prev.length + 1, bo: t.bo, serie: 1, series: 1, sw: 0, sl: 0, k: 1, total: 1,
         // a condição de vitória do torneio: o que decide um empate, a ronda a bater (contra-relógio) e quem ganhou se foi por ela
-        ...(t.tie && t.type !== 'mesas' && { tie: t.tie, beat: t.tie === 'clock' ? (([val, fmt]) => { const v = prev.filter(y => y.w != null && val(y) != null).map(val); return v.length ? fmt(Math.min(...v)) : null })(paceOf(m)) : null,
+        ...(t.tie && t.type !== 'mesas' && { tie: t.tie, beat: t.tie === 'clock' ? (v => (v.length ? turnL(Math.min(...v)) : null))(prev.filter(y => y.w != null && y.t).map(y => y.t)) : null,
           res: m.st === 'done' && m.tie && x.id === m.g.at(-1)?.id ? (m.win === g.seats[0] ? 'a' : 'b') : null }) } : null
       const mk = side0 == null ? -1 : g.seats.indexOf(side0)  // o fim do jogo conta como vitória/derrota do meu lado
       setWatch({ gid: x.id, mid: m.id, seats: g.seats, deckName: names[0], pov: mk >= 0 ? 'abcd'[mk] : null, score, formats: t.casual ? Object.fromEntries(g.seats.map((i, k) => ['abcd'[k], FORMAT[P[i]?.format]?.name || P[i]?.format])) : null, game: { ...g, g: x.k + 1, opp: names[1], ...(names.length > 2 && { opps: Object.fromEntries(names.slice(1).map((nm, k) => ['bcd'[k], nm])) }), startLife: t.table && t.table !== 'equipas' ? 30 : t.casual ? baseLife(t.format, names.length) : fmt.cmd ? 40 : 20 } })

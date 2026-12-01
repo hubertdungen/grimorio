@@ -3860,7 +3860,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
-  "Ganha quem venceu um jogo em menos tempo (a duração do jogo). Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "用更短时间赢下一局者胜（对局时长）。Bo3 中回应方必须更快，否则输掉比赛。",
+  "Ganha quem venceu um jogo em menos turnos. Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.": "用更少回合赢下一局者胜。Bo3 中回应方必须更快，否则输掉比赛。",
   "vitória mais rápida": "最快获胜",
   "a bater: {v}": "须快于 {v}",
   "Pilha: gatilho": "堆叠：触发",

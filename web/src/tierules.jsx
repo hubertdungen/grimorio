@@ -8,7 +8,7 @@ export const TIES = {
   draw: ['🤝', tx('Empate normal'), tx('Fica empatada (1 ponto a cada). A eliminar joga-se mais e, no fim, passa o melhor seed.')],
   pts: ['★', tx('Por pontos'), tx('Soma o progresso rumo à vitória dos jogos, a mesma conta das estrelas vermelhas.')],
   life: ['♥', tx('Por vida'), tx('Soma a vida com que cada um acabou os jogos; ganha quem tem mais.')],
-  clock: ['⏱', tx('Contra-relógio'), tx('Ganha quem venceu um jogo em menos tempo (a duração do jogo). Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.')],
+  clock: ['⏱', tx('Contra-relógio'), tx('Ganha quem venceu um jogo em menos turnos. Em Bo3, quem responde tem de vencer mais depressa; senão perde a partida.')],
   all: ['⚖', tx('Tudo junto'), tx('Pontos, vida e contra-relógio: ganha quem vencer mais critérios.')],
   extra: ['⚔', tx('Prolongamento'), tx('Até 2 jogos a mais; o primeiro a desempatar ganha.')],
   seed: ['🏅', tx('Melhor seed'), tx('Passa quem tem o melhor seed (o lugar na lista).')],
@@ -20,11 +20,7 @@ export const lifePct = (life, fmt) => (life ? Math.round(100 * Math.max(0.55, 1 
 export const tieL = r => (TIES[r] ? `${TIES[r][0]} ${TIES[r][1]}` : '')
 // o valor de cada lado numa partida decidida pela condição de vitória: «♥ 24–10»
 export const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
-// a velocidade dos jogos de uma partida: [lê o valor de um jogo, escreve-o, é tempo?] — como tournament.pace
-export const paceOf = m => {
-  const won = (m.g || []).filter(x => x.w != null && !x.x), ms = won.length > 0 && won.every(x => x.ms)
-  return ms ? [x => x.ms, mmss, true] : [x => (x.t ? Math.ceil(x.t / m.p.length) : null), v => tx('ronda {n}', { n: v }), false]
-}
+export const turnL = t => tx('turno {t}', { t })
 export const tieChip = t => `${TIES[t.r]?.[0] || ''} ${t.v.map(v => (t.u === 'ms' ? mmss(v) : t.r === 'pts' ? `${Math.round(v * 100)}%` : v >= 1e6 ? '∞' : v)).join('–')}`
 export const tieOk = (tie, type, bo) => tie !== 'draw' && type !== 'mesas' && !(tie === 'clock' && bo === 1)
 // rei da colina: voltas (em cada uma todos da fila desafiam uma vez); automático: menos voltas com mais decks
@@ -62,11 +58,11 @@ export function MatchRules({ type, bo, casual, fmt, free, online, cmd }) {
 const inf = v => (v >= 1e6 ? '∞' : v)
 export function MatchEnd({ m, st, names, short = x => x }) {
   const h = m.p.length >> 1, team = k => m.p.slice(k * h, (k + 1) * h).map(i => short(names[i] || '?')).join(' + '), gs = (m.g || []).filter(x => !x.x)
-  const of = i => Math.floor(m.p.indexOf(i) / h), [val, fmt] = paceOf(m), win = m.win == null ? null : of(m.win)
+  const of = i => Math.floor(m.p.indexOf(i) / h), win = m.win == null ? null : of(m.win)
   const sum = c => (gs.length && gs.every(x => x[c]) ? [0, 1].map(k => gs.reduce((a, x) => a + x[c][k], 0)) : null)
-  const fast = [0, 1].map(k => Math.min(...gs.filter(x => x.w != null && val(x) != null && of(x.w) === k).map(val)))
+  const fast = [0, 1].map(k => Math.min(...gs.filter(x => x.w != null && x.t && of(x.w) === k).map(x => x.t)))
   const rows = [sum('pr') && ['pts', sum('pr').map(v => `${Math.round(v * 100)}%`), sum('pr')], sum('l') && ['life', sum('l').map(inf), sum('l')],
-    fast.some(Number.isFinite) && ['clock', fast.map(v => (Number.isFinite(v) ? fmt(v) : '—')), fast.map(v => -v)]].filter(Boolean)
+    fast.some(Number.isFinite) && ['clock', fast.map(v => (Number.isFinite(v) ? turnL(v) : '—')), fast.map(v => -v)]].filter(Boolean)
   const used = m.tie?.r, why = used ? tx('Empatada em jogos: decidida por {r}.', { r: tieL(used) }) : m.tb ? tx('Empatada em jogos: passa o melhor seed.') : win == null ? (st.tie ? tx('Empatada em jogos e também em {r}: empate.', { r: tieL(st.tie) }) : tx('Partida empatada.')) : tx('Ganha por {a}–{b} em jogos.', { a: Math.max(...m.w), b: Math.min(...m.w) })
   return (
     <div className="eb-match">
@@ -75,7 +71,7 @@ export function MatchEnd({ m, st, names, short = x => x }) {
       {(st.tie || used) && rows.length > 0 && <table><thead><tr><th />{[0, 1].map(k => <th key={k}>{team(k)}</th>)}</tr></thead>
         <tbody>{rows.map(([k, v, n]) => <tr key={k} className={used === k || used === 'all' ? 'use' : ''}><td title={TIES[k][2]}>{TIES[k][0]} {TIES[k][1]}{k === 'clock' ? ` · ${tx('vitória mais rápida')}` : ''}</td>{[0, 1].map(x => <td key={x} className={n[x] > n[1 - x] ? 'best' : ''}>{v[x]}</td>)}</tr>)}
           {used === 'all' && <tr className="use sum"><td>⚖ {tx('Critérios ganhos')}</td>{[0, 1].map(x => <td key={x} className={m.tie.v[x] > m.tie.v[1 - x] ? 'best' : ''}>{m.tie.v[x]}</td>)}</tr>}</tbody></table>}
-      {gs.length > 1 && <small className="muted">{gs.map((x, k) => `${tx('J{g}', { g: k + 1 })}: ${x.w == null ? tx('empate') : team(of(x.w))}${val(x) != null ? ` · ${fmt(val(x))}` : ''}${x.t ? ` · ${tx('turno {t}', { t: x.t })}` : ''}${x.l ? ` · ♥ ${x.l.map(inf).join('–')}` : ''}`).join('  |  ')}</small>}
+      {gs.length > 1 && <small className="muted">{gs.map((x, k) => `${tx('J{g}', { g: k + 1 })}: ${x.w == null ? tx('empate') : team(of(x.w))}${x.t ? ` · ${turnL(x.t)}` : ''}${x.ms ? ` · ${mmss(x.ms)}` : ''}${x.l ? ` · ♥ ${x.l.map(inf).join('–')}` : ''}`).join('  |  ')}</small>}
     </div>
   )
 }
