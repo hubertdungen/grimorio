@@ -2,8 +2,6 @@
 // atrás dela se ela sair do sítio). Usada, junta-se à esfera (orb._mana: o salpico no líquido); se se perde (a fase
 // acabou com ela por usar), rebenta. Quem já tem feitiço na pilha continua a voar direto para ele (Board.jsx manaFly).
 // Definições › Mesa liga e desliga (fpPrefs().manaOrbit).
-import { play } from './sfx.js'
-
 const MAX = 12  // por lado; a mais vão direto para a esfera
 const motes = []  // {k, c, el, st: 'fly'|'orbit'|'join'|'pop', x, y, vx, vy, a, r}
 let raf = 0, last = 0
@@ -34,7 +32,6 @@ function burst(m) {
   }
   const w = document.createElement('i'); w.className = 'zmana pop'; w.style.setProperty('--c', m.el.style.getPropertyValue('--c')); w.style.left = `${m.x}px`; w.style.top = `${m.y}px`
   host.append(w); w.animate([{ transform: 'translate(-50%, -50%) scale(.5)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(2.6)', opacity: 0 }], { duration: 360, easing: 'ease-out' }).onfinish = () => w.remove()
-  play('mana_pop', { side: m.k })
   drop(m)
 }
 
@@ -62,7 +59,7 @@ function step(now) {
     const sp = Math.min(0.5, Math.hypot(m.vx, m.vy) / 2400), back = m.st === 'orbit' ? (z + 1) / 2 : 1  // por trás da esfera: mais pequena e apagada
     m.el.style.opacity = 0.3 + 0.7 * back
     m.el.style.transform = `translate(${m.x}px, ${m.y}px) translate(-50%, -50%) rotate(${Math.atan2(m.vy, m.vx)}rad) scale(${(0.62 + 0.4 * back) * (1 + sp)}, ${0.62 + 0.4 * back})`
-    if (m.st === 'join' && Math.hypot(cx - m.x, cy - m.y) < R * 0.5) { orb.o._mana?.(m.c, [m.x - cx, m.y - cy]); play('mana_in', { side: m.k }); drop(m) }
+    if (m.st === 'join' && Math.hypot(cx - m.x, cy - m.y) < R * 0.5) { orb.o._mana?.(m.c, [m.x - cx, m.y - cy]); drop(m) }
   }
   raf = motes.length ? requestAnimationFrame(step) : 0
 }

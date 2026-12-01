@@ -128,8 +128,6 @@ export function FCard({ c, data, onClick, h, cls = '', big, flip, from, tag }) {
 // a mana da reserva: uma mini-esfera 3D com o fluido da cor (o mesmo motor das esferas da vida: luz dourada, água,
 // pântano, lava, verde pastoso, metal), que chapinha quando a mana entra ou aumenta; sem WebGL, o botão redondo de cor
 const MANA_W = { W: '1,0,0,0,0,0,0', U: '0,1,0,0,0,0,0', B: '0,0,1,0,0,0,0', R: '0,0,0,1,0,0,0', G: '0,0,0,0,1,0,0', C: '0,0,0,0,0,1,0' }
-// relógio: um tique por segundo nos últimos 5
-function ClockTick({ s }) { useEffect(() => { if (s) play('clock_tick') }, [s]); return null }
 function ManaOrb({ k, n, onClick, title }) {
   const ref = useRef(null), cv = useRef(null), phys = useRef({ vx: 0, vy: 0 })
   useEffect(() => {
@@ -1306,8 +1304,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   if (!st) return <div className="fp-wait">{err ? <p className="bad-t">{err}</p> : <p className="muted">{tx('O Forge está a abrir o jogo (uns 20 segundos)…')}</p>}</div>
   const myTurn = st.active === me?.id
   const clockLeft = clock ? Math.max(0, clock.until - (clock.now || Date.now())) : 0
-  const clkS = clock && !clock.paused && clockLeft <= 5000 ? Math.ceil(clockLeft / 1000) : 0
-  const clockUi = clock && <div className={`fp-clock ${clock.stopped ? 'stopped' : ''} ${clockLeft < 3000 ? 'hurry' : ''}`} role="timer"><ClockTick s={clkS} />
+  const clockUi = clock && <div className={`fp-clock ${clock.stopped ? 'stopped' : ''} ${clockLeft < 3000 ? 'hurry' : ''}`} role="timer">
     <i style={{ '--k': (clockLeft / clock.total).toFixed(3) }} />
     <span>{clock.paused === 'hold' ? tx('Relógio em pausa: estás a escolher uma carta') : clock.paused ? tx('Relógio em pausa: estás fora da mesa') : clock.stopped ? tx('A pensar: passa sozinho em {n} s', { n: Math.ceil(clockLeft / 1000) }) : tx('Passa sozinho em {n} s', { n: Math.ceil(clockLeft / 1000) })}</span>
     {!clock.stopped && <button type="button" className="fp-stop" onClick={stopClock} title={tx('Parar para pensar: mais {n} s para responder', { n: fpPrefs().clockExtra })}>⏸ {tx('Stop')} <kbd>{fpPrefs().clockKey.toUpperCase()}</kbd></button>}

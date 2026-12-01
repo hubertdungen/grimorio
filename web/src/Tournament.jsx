@@ -415,7 +415,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
       const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...rulesBody({ type, bo: boOf, casual, free, n }),
         ...(type === 'equipas' && { table, bal_fmt: mixF && tops.balFmt, bal_elo: tops.balElo, same_fmt: mixF && !table && tops.sameFmt }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name }) => ({ src, ref, difficulty, cover, colors, me, name })) })  // name: a mensagem de erro diz qual
-      play('tour_start'); onCreated(id)
+      onCreated(id)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
   const has = (s, id) => players.some(p => p.src === s && p.ref === id)
@@ -1262,7 +1262,7 @@ function useBets(tid, t) {
     setB(x)
   }
   useEffect(() => { if (sig) j(`/api/tournaments/${tid}/bets`).then(take).catch(() => {}) }, [tid, sig])
-  const place = body => post(`/api/tournaments/${tid}/bets`, body).then(x => { play('bet'); return take(x) })
+  const place = body => post(`/api/tournaments/${tid}/bets`, body).then(take)
   return { b, won, place }
 }
 

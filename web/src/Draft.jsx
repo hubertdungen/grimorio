@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { img } from './data.js'
 import { parseList } from './deck.js'
 import { Mana, Empty, SymTxt } from './ui.jsx'
-import { play } from './sfx.js'
 import { tx, num } from './i18n.js'
 
 const ratingsCache = new Map()
@@ -92,7 +91,7 @@ export default function DraftView({ data, setDeck, act }) {
   }).sort((a, b) => b.s - a.s), [pack, byName, stats, main, commit, removalN, curve, picks.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setCards = useMemo(() => (rows || []).filter(r => !q || r.c.l.includes(q.toLowerCase())).sort((a, b) => (b.gih ?? 0) - (a.gih ?? 0)).slice(0, 60), [rows, q])
-  const pick = c => { play('pick'); setPicks(p => [...p, c]); setPack([]) }
+  const pick = c => { setPicks(p => [...p, c]); setPack([]) }
 
   // Deck de 40: melhor par de cores pelas 23 melhores cartas jogáveis, 17 terrenos pelos símbolos.
   const build = () => {

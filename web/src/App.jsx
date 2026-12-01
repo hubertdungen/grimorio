@@ -40,7 +40,6 @@ import { gameEvidence, applySwap } from './swap.js'
 import Library from './Library.jsx'
 import { similarity } from './DeckCompare.jsx'
 import './index.css'
-import { play } from './sfx.js'
 import { tx, LOCALE, LANG } from './i18n.js'
 import Settings from './Settings.jsx'
 import { ApkBanner, DesktopUpdBanner } from './apkupdate.jsx'
@@ -482,7 +481,6 @@ export default function App() {
   }, [data, fmt, deck.commanders, deck.casual, deckTests])
 
   const add = useCallback((c, zone = 'main', q = 1) => {
-    play('deck_add')
     const lim = maxCopies(c, fmt, fmtBit(data, fmt))
     setDeck(d => {
       const have = (d.main[c.n] || 0) + (d.side[c.n] || 0) + (d.commanders.includes(c.n) ? 1 : 0)
@@ -566,7 +564,6 @@ export default function App() {
   const setArt = useCallback((n, url, recipe) => setDeck(d => { const art = { ...(d.art || {}) }; if (url) art[n] = url; else delete art[n]; return { ...d, art, ...(url && recipe && Object.keys(recipe).length ? { artRecipe: { ...(d.artRecipe || {}), [url]: recipe } } : {}) } }), [setDeck])
   // tirar cópias à mão (− e ×): pergunta antes de tirar a última (em formatos de uma cópia só se assim estiver nas Definições)
   const remove = useCallback(async (c, zone, q) => {
-    play('deck_remove')
     const { deck: d, fmt: f } = now.current, left = (d[zone]?.[c.n] || 0) - q
     if (zone !== 'maybe' && left <= 0 && (f.copies !== 1 || confirmOn('ultimaSingleton'))
       && !(await ask('ultima', { title: tx('Tirar «{c}» do deck?', { c: c.n }), body: tx('Era a última cópia. Podes desfazer com ↶.'), ok: tx('Tirar') }))) return
@@ -637,7 +634,6 @@ export default function App() {
     await openDeck(id)
   }
   const openDeck = async id => {
-    play('deck_open')
     if (!id) return setShowWizard(true)
     const d = await api(`/api/decks/${id}`)
     dirty.current = false; draft.current++

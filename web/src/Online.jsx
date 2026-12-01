@@ -225,7 +225,7 @@ export function Rooms({ data, guest, open, openTable, net, share, fresh, onCount
       }
       seats.current[r.id] = now
     }
-    if (news.length) { setToast(news.join(' · ')); play('join'); setTimeout(() => setToast(t => (t === news.join(' · ') ? null : t)), 5000) }
+    if (news.length) { setToast(news.join(' · ')); play('tick', { amount: 1 }); setTimeout(() => setToast(t => (t === news.join(' · ') ? null : t)), 5000) }
     setList(l)
   }).catch(e => setErr(e.message))
   const counting = (list || []).some(r => r.go != null)  // contagem a correr: a lista atualiza-se de segundo a segundo

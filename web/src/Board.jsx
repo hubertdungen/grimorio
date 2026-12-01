@@ -1659,7 +1659,6 @@ function manaFly(el, cols, k, delay, max = 2) {
   if (!q?.width) return
   const host = fxHost(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2
   const orb = t.classList.contains('orb') ? t : null
-  play(`mana_${cols[0] in LCOL ? cols[0] : 'C'}`, { side: k })
   // sem feitiço à espera: fica a flutuar à volta da esfera até ser usada ou se perder (manaorbit.js)
   if (orb && fpPrefs().manaOrbit) {
     cols.slice(0, max).forEach((c, i) => setTimeout(() => orbit(k, c, LCOL[c], x0, y0, (Math.random() - 0.5) * 300 + (i ? 80 : -80), -380 - Math.random() * 160), delay + i * 90))
