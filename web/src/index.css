@@ -944,7 +944,7 @@ input[type=range]:disabled { opacity: .45; cursor: default; }
   .coliseu .view.board { padding: 4px 6px 4px; }
   .coliseu .score { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; padding: 2px 8px; gap: 2px 10px; }
   .coliseu .sc-box { font-size: 18px; padding: 0 10px; } .coliseu .sc-n { font-size: 13px; }
-  .coliseu .sc-meta { grid-column: auto; font-size: 11px; text-align: right; max-width: 34vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .coliseu .sc-meta { grid-column: auto; font-size: 11px; text-align: right; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .coliseu .board .rp-bar, .coliseu .board .rp-ctrl { margin-bottom: 4px; gap: 6px; }
   .coliseu .rp-ctrl button, .coliseu .rp-ctrl select { padding: 3px 8px; font-size: 13px; }
   .coliseu .rp-speed > span { display: none; } .coliseu .rp-speed { min-width: 110px; } .coliseu .rp-ctrl > .muted.small { display: none; }
@@ -4917,3 +4917,5 @@ select.demote:hover { border-color: var(--gold); }
 .eb-match { display: grid; gap: 4px; justify-items: center; margin: 4px 0; padding: 8px 12px; border: 1px solid #f2b84b55; border-radius: 10px; background: #f2b84b12; width: 100%; box-sizing: border-box; } .eb-match > b { font-size: 15px !important; color: var(--gold2) !important; }
 .eb-match table { border-collapse: collapse; font-size: 13px; max-width: 100%; } .eb-match th { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .eb-match :is(td, th) { padding: 2px 10px; text-align: center; } .eb-match td:first-child { text-align: left; color: var(--muted); }
 .eb-match .best { color: #7ee2a8; font-weight: 700; } .eb-match .use td { background: #f2b84b1c; } .eb-match small { font-size: 12px; overflow-wrap: anywhere; }
+.snd-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); } .snd-row > b { font-size: 13px; } .snd-list .on { border-color: var(--gold); } .snd-list input { margin: 0 4px 0 2px; }
+@media (max-width: 600px) { .snd-row { grid-template-columns: minmax(0, 1fr); } }

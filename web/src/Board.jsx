@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
 import { tx, num, ord } from './i18n.js'
 import { endWhy } from './gametime.jsx'
+import { TIES, tieL } from './tierules.jsx'
 import { orbit, settle, clearFloating } from './manaorbit.js'
 import { PlaceStones, placesOf, mark, duel } from './places.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
@@ -382,7 +383,7 @@ export const Perm = memo(function Perm({ p, data, hl, pop, att, n, quiet, tgt })
   tgt = tgt || (p.atkName ? ['x', short(p.atkName)] : null)  // ataca um planeswalker ou uma batalha
   const mech = mechOf(c, p, data)
   return (
-    <div className={`${cls}${mech.battle ? ' battle' : ''}`} data-z={`k:${p.key}`} title={title} style={p.pair ? { '--pair': PAIR[(p.pair - 1) % PAIR.length] } : undefined}>
+    <div className={`${cls}${mech.battle ? ' battle' : ''}`} data-z={`k:${p.key}`} role="group" aria-label={title} style={p.pair ? { '--pair': PAIR[(p.pair - 1) % PAIR.length] } : undefined}>
       {kfx && <i className="pc-kfx" aria-hidden="true" />}
       {p.dmgOut > 0 && <span className="pc-dmgout" title={tx('Dano que fez neste combate: {n}', { n: p.dmgOut })}>⚔ {p.dmgOut}{p.trample > 0 && <em title={tx('Passou {n} com atropelar', { n: p.trample })}> ↠{p.trample}</em>}</span>}
       {p.dmgIn > 0 && <span className="pc-dmgin" title={tx('Dano que levou neste combate: {n}', { n: p.dmgIn })}>✕ {p.dmgIn}</span>}
@@ -2163,7 +2164,7 @@ function Score({ sc, ended, winner, a, b, fa, fb }) {
       <span className={`sc-box ${ended ? 'bump' : ''}`} key={`${wa}-${wb}`}><b className={lead === 'a' ? 'lead' : ''}>{wa}</b><i>–</i><b className={lead === 'b' ? 'lead' : ''}>{wb}</b></span>
       <span className={`sc-n b ${lead === 'b' ? 'lead' : ''}`} title={b}>{fb}{b}</span>
       <span className="sc-meta">
-        {sc.bo > 1 ? <>{jsx(sc.bo % 2 ? tx('Jogo {g} de {bo} · melhor de {bo} (ganha quem chegar a {need})') : tx('Jogo {g} de {bo} · {need}–0 ganha, 1–1 é empate (ou o desempate do torneio)'), { g: <b>{sc.g}</b>, bo: sc.bo, need })}{done && <> · <b className={wa > wb ? 'ok-t' : 'bad-t'}>{wa > wb ? tx('série ganha') : tx('série perdida')}</b></>}</> : tx('Jogo único')}
+        {sc.bo > 1 || sc.tie ? <>{sc.bo > 1 ? jsx(tx('Jogo {g} de {bo}'), { g: <b>{sc.g}</b>, bo: sc.bo }) : tx('Jogo único')} · {sc.bo === 2 ? tx('2–0 ganha') : sc.bo > 1 ? tx('ganha quem chegar a {need}', { need }) : null}{sc.bo > 1 ? ' · ' : ''}{sc.tie ? <b title={TIES[sc.tie]?.[2]}>{sc.tie === 'clock' && sc.bo === 3 ? tx('{r}: quem responde tem de ser mais rápido', { r: tieL('clock') }) : sc.bo === 2 ? tx('1–1 decide-se por {r}', { r: tieL(sc.tie) }) : tx('empate decide-se por {r}', { r: tieL(sc.tie) })}</b> : sc.bo === 2 ? tx('1–1 é empate') : tx('melhor de {bo}', { bo: sc.bo })}{Number.isFinite(sc.beat) && !ended && <> · <b>{tx('a bater: ronda {n}', { n: sc.beat })}</b></>}{sc.res && ended && !done && <> · <b className={sc.res === 'a' ? 'ok-t' : 'bad-t'}>{sc.res === 'a' ? tx('partida ganha por {r}', { r: tieL(sc.tie) }) : tx('partida perdida por {r}', { r: tieL(sc.tie) })}</b></>}{done && <> · <b className={wa > wb ? 'ok-t' : 'bad-t'}>{wa > wb ? tx('série ganha') : tx('série perdida')}</b></>}</> : tx('Jogo único')}
         {sc.series > 1 && <> · {jsx(tx('Série {s} de {total}'), { s: <b>{sc.serie}</b>, total: sc.series })}</>}
         {sc.total > 1 && <> · {jsx(tx('Sessão: {w} – {l} ({k}/{total} jogos)'), { w: <b className="ok-t">{tx('{n} V', { n: sw })}</b>, l: <b className="bad-t">{tx('{n} D', { n: sl })}</b>, k: sc.k, total: sc.total })}</>}
       </span>
@@ -2513,7 +2514,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
         <div className="zoomover zonelist" onClick={e => { if (e.target === e.currentTarget) setZone(null) }}>
           <div className="zl-box">
             <div className="row-btns"><b>{zone.which === 'graveyard' ? tx('Cemitério de {p}', { p: who[zone.k] }) : tx('Exílio de {p}', { p: who[zone.k] })} · {zoneCards.length}</b><button onClick={() => setZone(null)}>{tx('Fechar')}</button></div>
-            <div className="zl-grid">{zoneCards.map((n, j) => { const c = lookup(data, n); return <div key={j} className="zl-c" data-z={n ? `n:${n}` : undefined} title={n || tx('Carta desconhecida (o Forge não diz qual)')}>{c ? <img src={img(c, 'small', false, artOf(arts, zone.k, c))} alt={n} /> : <span className="pc-back" />}</div> })}</div>
+            <div className="zl-grid">{zoneCards.map((n, j) => { const c = lookup(data, n); return <div key={j} className="zl-c" data-z={n ? `n:${n}` : undefined} title={n ? undefined : tx('Carta desconhecida (o Forge não diz qual)')}>{c ? <img src={img(c, 'small', false, artOf(arts, zone.k, c))} alt={n} /> : <span className="pc-back" />}</div> })}</div>
             {zoneCards.includes(null) && <p className="muted small">{tx('As cartas de costas foram para lá sem o Forge dizer quais (vigiar, moer, procurar).')}</p>}
           </div>
         </div>

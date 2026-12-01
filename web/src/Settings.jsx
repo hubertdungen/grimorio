@@ -13,7 +13,7 @@ import { GameTime } from './gametime.jsx'
 import { LangPick, ProfileManage } from './Profiles.jsx'
 import { MyAvatar } from './avatar.jsx'
 import { getStarLayers, setStarLayers, useColors, setColors, COLORS0 } from './ui.jsx'
-import { getSettings, setEnabled, setVolume, play, setGroupVolume, SOUND_GROUPS, groupOf, kindsOf, preview, setMuted, setPack } from './sfx.js'
+import { getSettings, setEnabled, setVolume, play, setGroupVolume, SOUND_GROUPS, groupOf, kindsOf, preview, setMuted, setPack, versionsOf, setVersion, tagsOf } from './sfx.js'
 import { NextMode, HighlightMine } from './Tournament.jsx'
 import Friends from './Friends.jsx'
 import { DataPlace } from './Storage.jsx'
@@ -243,6 +243,7 @@ function ScreenAwake() {
 }
 
 const GROUP_NAME = { mesa: tx('Cartas e mesa'), combate: tx('Combate e vida'), esfera: tx('Esfera da vida (golpes, coração…)'), dados: tx('Dados e moeda'), fim: tx('Fim do jogo') }
+const SND_NAME = { draw: tx('Comprar carta'), land: tx('Pousar terreno'), cast: tx('Lançar magia'), resolve: tx('Carta entra em jogo'), tap: tx('Virar carta'), token: tx('Ficha'), treasure: tx('Tesouro'), discard: tx('Descartar'), mill: tx('Moer cartas'), shuffle: tx('Baralhar'), counters: tx('Marcadores'), attach: tx('Equipar'), transform: tx('Transformar'), turn: tx('Novo turno'), attack: tx('Atacar'), block: tx('Bloquear'), damage: tx('Dano pequeno'), damage_big: tx('Dano grande'), destroy: tx('Destruir'), exile: tx('Exilar'), bounce: tx('Devolver à mão'), lifegain: tx('Ganhar vida'), dice: tx('Lançar dados'), diceHit: tx('Dado a bater'), coin: tx('Moeda'), slab: tx('Pedra do fim do jogo') }
 const GROUP_DEMO = { mesa: 'land', combate: 'attack', esfera: 'orbHeart', dados: 'dice', fim: 'win' }
 function Sound() {
   const [s, setS] = useState(getSettings)
@@ -258,12 +259,18 @@ function Sound() {
           <input type="range" min={0} max={100} value={Math.round(v * 100)} disabled={!s.on} onChange={e => { setGroupVolume(g, e.target.value / 100); setS(getSettings()) }} />
           <button type="button" className="link small" disabled={!s.on} onClick={() => { setGroupVolume(g, v > 0 ? 0 : 1); setS(getSettings()) }} title={v > 0 ? tx('Calar') : tx('Ligar')}>{v > 0 ? '🔇' : '🔊'}</button>
           <button type="button" className="link small" disabled={!s.on || v <= 0} onClick={() => preview(GROUP_DEMO[g])} title={tx('Ouvir')}>▶</button></label>) })}
-      <label className="fmt"><span>{tx('Sons')}</span><select value={s.pack} disabled={!s.on} onChange={e => { setPack(e.target.value); setS(getSettings()) }}><option value="old">{tx('Clássicos')}</option><option value="real">{tx('Discretos (gravações de cartas, dados e fichas)')}</option></select></label>
-      <details className="snd-board"><summary>🎛 {tx('Mesa de som: ouvir e calar um a um ({n})', { n: kindsOf(s.pack).length })}</summary>
-        {SOUND_GROUPS.filter(g => kindsOf(s.pack).some(k => groupOf(k) === g)).map(g => <div key={g}><h5>{GROUP_NAME[g]}</h5><div className="snd-list">{kindsOf(s.pack).filter(k => groupOf(k) === g).map(k => (
-          <span key={k} className={s.off?.[k] ? 'off' : ''}><button type="button" disabled={!s.on} onClick={e => { e.stopPropagation(); preview(k) }}>▶ {k.replace(/_/g, ' ')}</button>
-            <button type="button" className="link" aria-pressed={!!s.off?.[k]} aria-label={s.off?.[k] ? tx('Ligar') : tx('Calar')} title={s.off?.[k] ? tx('Ligar') : tx('Calar')} onClick={() => { setMuted(k, !s.off?.[k]); setS(getSettings()) }}>{s.off?.[k] ? '🔇' : '🔊'}</button></span>))}</div></div>)}
+      <label className="fmt"><span>{tx('Sons')}</span><select value={s.pack} disabled={!s.on} onChange={e => { setPack(e.target.value); setS(getSettings()) }}><option value="mix">{tx('De mesa (IA e gravações, à tua escolha)')}</option><option value="classic">{tx('Clássicos')}</option></select></label>
+      {s.pack !== 'classic' ? <details className="snd-board" open><summary>🎛 {tx('Escolher as versões de cada som')}</summary>
+        <p className="muted small">{tx('▶ ouve; o visto diz quais tocam no jogo (várias alternam entre si). Sem nenhuma, esse som fica calado.')}</p>
+        {kindsOf('mix').filter(k => tagsOf(k).length).map(k => <div key={k} className="snd-row"><b>{SND_NAME[k] || k}</b><div className="snd-list">{tagsOf(k).map(t => { const on = versionsOf(k).includes(t); return (
+          <span key={t} className={on ? 'on' : 'off'}><button type="button" disabled={!s.on} onClick={() => preview(k, t)}>▶ {t.startsWith('ia') ? tx('IA {n}', { n: t.slice(2) }) : tx('Grav. {n}', { n: t.slice(1) })}</button>
+            <input type="checkbox" checked={on} aria-label={`${SND_NAME[k] || k} ${t}`} onChange={e => { setVersion(k, t, e.target.checked); setS(getSettings()) }} /></span>) })}</div></div>)}
       </details>
+      : <details className="snd-board"><summary>🎛 {tx('Mesa de som: ouvir e calar um a um ({n})', { n: kindsOf(s.pack).length })}</summary>
+        {SOUND_GROUPS.map(g => <div key={g}><h5>{GROUP_NAME[g]}</h5><div className="snd-list">{kindsOf(s.pack).filter(k => groupOf(k) === g).map(k => (
+          <span key={k} className={s.off?.[k] ? 'off' : ''}><button type="button" disabled={!s.on} onClick={() => preview(k)}>▶ {k.replace(/_/g, ' ')}</button>
+            <button type="button" className="link" aria-pressed={!!s.off?.[k]} aria-label={s.off?.[k] ? tx('Ligar') : tx('Calar')} title={s.off?.[k] ? tx('Ligar') : tx('Calar')} onClick={() => { setMuted(k, !s.off?.[k]); setS(getSettings()) }}>{s.off?.[k] ? '🔇' : '🔊'}</button></span>))}</div></div>)}
+      </details>}
     </div>
   )
 }

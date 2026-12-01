@@ -1,5 +1,6 @@
 // Efeitos sonoros. Dois conjuntos (Definições › Som): os clássicos, sintetizados na hora com Web Audio (as receitas R em
-// baixo), e os discretos, só gravações secas e curtas de mesa (build/sound/make.mjs → sndbank.js + public/snd/*.bin).
+// baixo), e os de mesa, gravações e sons de IA secos e curtos (build/sound/make.mjs → sndbank.js + public/snd/*.bin),
+// com as versões de cada som escolhidas uma a uma (cfg.vers).
 // Liga-se à repetição do tabuleiro por playEvent(ev, s, data, {speed}).
 //
 // Preferências em localStorage 'grimorio.sfx' = {on, vol}. Por omissão: ligado a 0,5 — com a curva vol² é metade do
@@ -11,9 +12,13 @@ import { bank, v as BANK_V } from './sndbank.js'
 
 const KEY = 'grimorio.sfx'
 const HAS = typeof window !== 'undefined'
-let cfg = { on: true, vol: 0.5, g: {}, off: {}, pack: 'old' }  // off: sons calados um a um; pack: 'new' (gravações) | 'old' (sintetizados); g: volume de cada grupo (0 = calado), Definições › Som
+let cfg = { on: true, vol: 0.5, g: {}, off: {}, pack: 'mix', vers: {} }  // off: sons calados um a um; pack: 'mix' (de mesa) | 'classic' (sintetizados); g: volume de cada grupo (0 = calado), Definições › Som
 try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(KEY)) } } catch { /* sem armazenamento */ }
-if (cfg.pack !== 'real') cfg.pack = 'old'  // o banco de 1 dez. (2026) saiu: agora há o clássico e as gravações discretas
+if (cfg.pack !== 'classic') cfg.pack = 'mix'
+// as versões que tocam de origem: cartas com gravações reais, golpes e magia com a IA; cfg.vers[som] = as que se escolheram ([] = calado)
+const CARDS = new Set(['draw', 'land', 'tap', 'shuffle', 'lifegain'])
+export const versionsOf = k => cfg.vers?.[k] ?? (b => { const ai = b.filter(x => x[3].startsWith('ia')).map(x => x[3]); return ai.length && !CARDS.has(k) ? ai : b.map(x => x[3]).filter(t => t.startsWith('g')) })(bank[k] || [])
+export function setVersion(k, tag, on) { const now = versionsOf(k).filter(t => t !== tag); cfg = { ...cfg, vers: { ...(cfg.vers || {}), [k]: on ? [...now, tag] : now } }; save() }
 let ctx = null, master = null
 
 // ---------- síntese ----------
@@ -222,7 +227,7 @@ const R = {
   },
 }
 export const kinds = Object.keys(R)
-export const kindsOf = pack => (pack === 'real' ? [...Object.keys(bank), 'win', 'loss', 'champion', 'match', 'eliminated'] : kinds)
+export const kindsOf = pack => (pack !== 'classic' ? [...Object.keys(bank), 'win', 'loss', 'champion', 'match', 'eliminated'] : kinds)
 
 // ---------- cadeia de saída e contexto ----------
 // volume (curva vol², ×2 de ganho) → passa-baixo (tira o agudo que cansa) → compressor/limitador → saída;
@@ -302,16 +307,19 @@ function loadClip(kind, then) {
 const WARM = Object.keys(bank)
 let warmed = false
 function warm() {
-  if (warmed || cfg.pack === 'old') return
+  if (warmed || cfg.pack === 'classic') return
   warmed = true
   const q = WARM.filter(k => bank[k]), next = () => { const k = q.shift(); if (k) { loadClip(k); setTimeout(next, 350) } }
   setTimeout(next, 1200)
 }
-function playClip(kind, { gain = 1, side, dest, rate = 1, when = 0 } = {}) {
+function playClip(kind, { gain = 1, side, dest, rate = 1, when = 0, tag } = {}) {
   const n = clips[kind], c = ctx
   if (n?.st !== 'ok' || !c) return false
-  let k = Math.floor(Math.random() * n.b.length)
-  if (n.b.length > 1 && k === n.last) k = (k + 1) % n.b.length  // nunca a mesma versão duas vezes seguidas
+  const on = tag ? [tag] : versionsOf(kind), ks = bank[kind].map((x, i) => i).filter(i => on.includes(bank[kind][i][3]))
+  if (!ks.length) return false
+  let j = Math.floor(Math.random() * ks.length)
+  if (ks.length > 1 && ks[j] === n.last) j = (j + 1) % ks.length  // nunca a mesma versão duas vezes seguidas
+  const k = ks[j]
   n.last = k
   const src = c.createBufferSource(), v = c.createGain()
   src.buffer = n.b[k]; src.playbackRate.value = rate * (0.98 + Math.random() * 0.04)
@@ -333,7 +341,7 @@ export function pickSound(kind, o = {}) {
 
 // play('damage', {amount: 3, side: 'b'}); opts: amount, colour ('R', 'WU'…), type (linha de tipo), name, pow, burn, side ('a'…'d')
 export function play(kind, opts = {}) {
-  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1, real = cfg.pack === 'real', k = real ? pickSound(kind, opts) : kind
+  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1, real = cfg.pack !== 'classic', k = real ? pickSound(kind, opts) : kind
   if (gv <= 0 || cfg.off?.[k] || (real ? !bank[k] && !MOMENTS.has(kind) : !fn)) return false  // calado, ou não existe neste conjunto
   const c = ensure()
   if (!c || c.state !== 'running') return false  // suspenso: não se acumula para soar tudo de uma vez depois
@@ -355,12 +363,13 @@ export function play(kind, opts = {}) {
   return true
 }
 // Definições › Som: ouvir um som do banco, sem o limite de ritmo
-export function preview(kind) {
+export function preview(kind, tag) {
   const c = ensure()
   if (!c) return
-  if (cfg.pack !== 'real' || !bank[kind]) { const fn = R[kind]; if (fn) fn(c, voice(c, master), c.currentTime + 0.01, { amount: 3 }); return }
-  if (clips[kind]?.st === 'ok') playClip(kind, { dest: master }); else loadClip(kind, () => playClip(kind, { dest: master }))
+  if (cfg.pack === 'classic' || !bank[kind]) { const fn = R[kind]; if (fn) fn(c, voice(c, master), c.currentTime + 0.01, { amount: 3 }); return }
+  if (clips[kind]?.st === 'ok') playClip(kind, { dest: master, tag }); else loadClip(kind, () => playClip(kind, { dest: master, tag }))
 }
+export const tagsOf = k => (bank[k] || []).map(x => x[3])
 
 // ---------- eventos do tabuleiro ----------
 // a alta velocidade (≥ 4×) calam-se os sons miúdos; o que muda o jogo continua a soar
@@ -373,7 +382,7 @@ let prevEv = null
 export function playEvent(ev, s, data, { speed = 1 } = {}) {
   const last = prevEv
   prevEv = ev
-  if (!ev || !cfg.on || (speed >= (cfg.pack === 'real' ? 2.5 : 4) && MINOR.has(ev.k))) return false
+  if (!ev || !cfg.on || (speed >= (cfg.pack !== 'classic' ? 2.5 : 4) && MINOR.has(ev.k))) return false
   const side = ev.p, card = ev.card && data?.byName?.get(ev.card)
   const o = { side, colour: card?.co ?? card?.ci, type: card?.t?.split(' // ')[0], name: ev.card, pow: parseInt(card?.pt) || 0 }
   switch (ev.k) {
@@ -494,7 +503,7 @@ export const groupOf = kind => (/^(orb|atk_|mana_)/.test(kind) ? 'esfera' : Obje
 export function setGroupVolume(g, v) { cfg = { ...cfg, g: { ...(cfg.g || {}), [g]: Math.max(0, Math.min(1, +v || 0)) } }; save() }
 export const getSettings = () => ({ ...cfg, g: { ...(cfg.g || {}) }, off: { ...(cfg.off || {}) } })
 export function setMuted(kind, off) { const o = { ...(cfg.off || {}) }; if (off) o[kind] = 1; else delete o[kind]; cfg = { ...cfg, off: o }; save() }
-export function setPack(p) { cfg = { ...cfg, pack: p === 'real' ? 'real' : 'old' }; save() }
+export function setPack(p) { cfg = { ...cfg, pack: p === 'classic' ? 'classic' : 'mix' }; save() }
 export function setEnabled(on) {
   cfg.on = !!on; save()
   if (!ctx) { if (on) ensure(); return }
