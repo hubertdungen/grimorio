@@ -20,6 +20,8 @@ export const lifePct = (life, fmt) => (life ? Math.round(100 * Math.max(0.55, 1 
 export const tieL = r => (TIES[r] ? `${TIES[r][0]} ${TIES[r][1]}` : '')
 // o valor de cada lado numa partida decidida pela condição de vitória: «♥ 24–10»
 export const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+// o turno em que um jogo acabou: no Two-Headed Giant o Forge conta os das duas equipas seguidos (como tournament.fastest)
+export const turnOf = (x, table) => (table === '2hg' ? Math.ceil(x.t / 2) : x.t)
 export const turnL = t => tx('turno {t}', { t })
 export const tieChip = t => `${TIES[t.r]?.[0] || ''} ${t.v.map(v => (t.u === 'ms' ? mmss(v) : t.r === 'pts' ? `${Math.round(v * 100)}%` : v >= 1e6 ? '∞' : v)).join('–')}`
 export const tieOk = (tie, type, bo) => tie !== 'draw' && type !== 'mesas' && !(tie === 'clock' && bo === 1)
@@ -59,8 +61,9 @@ const inf = v => (v >= 1e6 ? '∞' : v)
 export function MatchEnd({ m, st, names, short = x => x }) {
   const h = m.p.length >> 1, team = k => m.p.slice(k * h, (k + 1) * h).map(i => short(names[i] || '?')).join(' + '), gs = (m.g || []).filter(x => !x.x)
   const of = i => Math.floor(m.p.indexOf(i) / h), win = m.win == null ? null : of(m.win)
-  const sum = c => (gs.length && gs.every(x => x[c]) ? [0, 1].map(k => gs.reduce((a, x) => a + x[c][k], 0)) : null)
-  const fast = [0, 1].map(k => Math.min(...gs.filter(x => x.w != null && x.t && of(x.w) === k).map(x => x.t)))
+  const shared = st.table === '2hg' ? 2 : 1  // Two-Headed Giant: a vida é uma só, os dois lugares trazem-na repetida
+  const sum = c => (gs.length && gs.every(x => x[c]) ? [0, 1].map(k => gs.reduce((a, x) => a + x[c][k], 0) / (c === 'l' ? shared : 1)) : null)
+  const fast = [0, 1].map(k => Math.min(...gs.filter(x => x.w != null && x.t && of(x.w) === k).map(x => turnOf(x, st.table))))
   const rows = [sum('pr') && ['pts', sum('pr').map(v => `${Math.round(v * 100)}%`), sum('pr')], sum('l') && ['life', sum('l').map(inf), sum('l')],
     fast.some(Number.isFinite) && ['clock', fast.map(v => (Number.isFinite(v) ? turnL(v) : '—')), fast.map(v => -v)]].filter(Boolean)
   const used = m.tie?.r, why = used ? tx('Empatada em jogos: decidida por {r}.', { r: tieL(used) }) : m.tb ? tx('Empatada em jogos: passa o melhor seed.') : win == null ? (st.tie ? tx('Empatada em jogos e também em {r}: empate.', { r: tieL(st.tie) }) : tx('Partida empatada.')) : tx('Ganha por {a}–{b} em jogos.', { a: Math.max(...m.w), b: Math.min(...m.w) })
@@ -68,10 +71,10 @@ export function MatchEnd({ m, st, names, short = x => x }) {
     <div className="eb-match">
       <b>{win == null ? `🤝 ${tx('Partida empatada')}` : `🏁 ${tx('{d} ganha a partida', { d: team(win) })}`} <span>{m.w[0]}–{m.w[1]}</span></b>
       <small>{why}</small>
-      {(st.tie || used) && rows.length > 0 && <table><thead><tr><th />{[0, 1].map(k => <th key={k}>{team(k)}</th>)}</tr></thead>
+      {(st.tie || used) && rows.length > 0 && <table><thead><tr><th />{[0, 1].map(k => <th key={k} title={team(k)}>{team(k)}</th>)}</tr></thead>
         <tbody>{rows.map(([k, v, n]) => <tr key={k} className={used === k || used === 'all' ? 'use' : ''}><td title={TIES[k][2]}>{TIES[k][0]} {TIES[k][1]}{k === 'clock' ? ` · ${tx('vitória mais rápida')}` : ''}</td>{[0, 1].map(x => <td key={x} className={n[x] > n[1 - x] ? 'best' : ''}>{v[x]}</td>)}</tr>)}
           {used === 'all' && <tr className="use sum"><td>⚖ {tx('Critérios ganhos')}</td>{[0, 1].map(x => <td key={x} className={m.tie.v[x] > m.tie.v[1 - x] ? 'best' : ''}>{m.tie.v[x]}</td>)}</tr>}</tbody></table>}
-      {gs.length > 1 && <small className="muted">{gs.map((x, k) => `${tx('J{g}', { g: k + 1 })}: ${x.w == null ? tx('empate') : team(of(x.w))}${x.t ? ` · ${turnL(x.t)}` : ''}${x.ms ? ` · ${mmss(x.ms)}` : ''}${x.l ? ` · ♥ ${x.l.map(inf).join('–')}` : ''}`).join('  |  ')}</small>}
+      {gs.length > 1 && <small className="muted">{gs.map((x, k) => `${tx('J{g}', { g: k + 1 })}: ${x.w == null ? tx('empate') : team(of(x.w))}${x.t ? ` · ${turnL(turnOf(x, st.table))}` : ''}${x.ms ? ` · ${mmss(x.ms)}` : ''}${x.l ? ` · ♥ ${x.l.map(v => inf(v / shared)).join('–')}` : ''}`).join('  |  ')}</small>}
     </div>
   )
 }

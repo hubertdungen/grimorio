@@ -7,7 +7,7 @@ import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.j
 import { coverOf, colorsOf, HUE } from './data.js'
 import { DeckArt } from './deckart.jsx'
 import { timeBody, clockL, onTimeL } from './gametime.jsx'
-import { turnL, MatchEnd, MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
+import { turnL, turnOf, MatchEnd, MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -994,10 +994,12 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
       if (me0 > 0) { const sv = [...g.seats]; [sv[0], sv[me0]] = [sv[me0], sv[0]]; g = { ...swapSide(g, 'abcd'[me0]), seats: sv } }  // o meu deck fica em baixo, no lugar do jogador
       const names = g.seats.map(i => (i === t.me && who ? `${who} - ${P[i]?.name || '?'}` : P[i]?.name || '?')), m = x.m
       const prev = m.g.slice(0, x.k).filter(y => !y.x)
-      const score = names.length === 2 ? { a: prev.filter(y => y.w === g.seats[0]).length, b: prev.filter(y => y.w === g.seats[1]).length, g: prev.length + 1, bo: t.bo, serie: 1, series: 1, sw: 0, sl: 0, k: 1, total: 1,
+      // a equipa (ou o deck) de cada lado: no 2 contra 2 os dois primeiros da partida contra os outros dois
+      const teamOf = i => (m.b === 'T' ? m.p.indexOf(i) >> 1 : m.p.indexOf(i)), mineT = teamOf(g.seats[0]), wonBy = y => y.w != null && teamOf(y.w)
+      const score = names.length === 2 || m.b === 'T' ? { a: prev.filter(y => wonBy(y) === mineT).length, b: prev.filter(y => y.w != null && wonBy(y) !== mineT).length, g: prev.length + 1, bo: t.bo, serie: 1, series: 1, sw: 0, sl: 0, k: 1, total: 1,
         // a condição de vitória do torneio: o que decide um empate, a ronda a bater (contra-relógio) e quem ganhou se foi por ela
-        ...(t.tie && t.type !== 'mesas' && { tie: t.tie, beat: t.tie === 'clock' ? (v => (v.length ? turnL(Math.min(...v)) : null))(prev.filter(y => y.w != null && y.t).map(y => y.t)) : null,
-          res: m.st === 'done' && m.tie && x.id === m.g.at(-1)?.id ? (m.win === g.seats[0] ? 'a' : 'b') : null }) } : null
+        ...(t.tie && t.type !== 'mesas' && { tie: t.tie, beat: t.tie === 'clock' ? (v => (v.length ? turnL(Math.min(...v)) : null))(prev.filter(y => y.w != null && y.t).map(y => turnOf(y, t.table))) : null,
+          res: m.st === 'done' && m.tie && x.id === m.g.at(-1)?.id ? (m.win != null && teamOf(m.win) === mineT ? 'a' : 'b') : null }) } : null
       const mk = side0 == null ? -1 : g.seats.indexOf(side0)  // o fim do jogo conta como vitória/derrota do meu lado
       setWatch({ gid: x.id, mid: m.id, seats: g.seats, deckName: names[0], pov: mk >= 0 ? 'abcd'[mk] : null, score, formats: t.casual ? Object.fromEntries(g.seats.map((i, k) => ['abcd'[k], FORMAT[P[i]?.format]?.name || P[i]?.format])) : null, game: { ...g, g: x.k + 1, opp: names[1], ...(names.length > 2 && { opps: Object.fromEntries(names.slice(1).map((nm, k) => ['bcd'[k], nm])) }), startLife: t.table && t.table !== 'equipas' ? 30 : t.casual ? baseLife(t.format, names.length) : fmt.cmd ? 40 : 20 } })
     } catch (e) { setErr(e.message) }
@@ -1156,7 +1158,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
           <div key={lm.id} className={`lv-now-c ${L.status === 'queued' ? 'queued' : ''} ${lm.p.includes(t.me) ? 'mine' : ''}`}>
             <div className="lv-now-h">{L.status === 'queued' ? <span>⏳ {tx('Na fila do Forge (posição {p})', { p: L.position })}</span> : <span className="lv-live"><i className="lv-dot" /> {tx('A jogar')}</span>}
               <span className="muted">#{num[lm.id]} · {mLabel(lm)} · {tx('jogo {g}', { g: lm.g.length + 1 })}</span></div>
-            <div className="lv-now-vs">{(L.seats || lm.p).map((i, x) => <span key={i} className={`lv-now-p ${i === t.me ? 'me' : ''}`}>{x > 0 && <i className="lv-vs">vs</i>}<Thumb data={data} p={P[i]} /><b title={nameOf(i)}>{nameOf(i)}</b>{lm.p.length === 2 && t.bo > 1 && <em className="lv-sc">{lm.w[lm.p.indexOf(i)]}</em>}</span>)}</div>
+            {lm.b === 'T' ? <TeamVs m={lm} P={P} data={data} me={t.me} bo={t.bo} nameOf={nameOf} /> : <div className="lv-now-vs">{(L.seats || lm.p).map((i, x) => <span key={i} className={`lv-now-p ${i === t.me ? 'me' : ''}`}>{x > 0 && <i className="lv-vs">vs</i>}<Thumb data={data} p={P[i]} /><b title={nameOf(i)}>{nameOf(i)}</b>{lm.p.length === 2 && t.bo > 1 && <em className="lv-sc">{lm.w[lm.p.indexOf(i)]}</em>}</span>)}</div>}
             {Object.keys(lm.sb || {}).length > 0 && <small className="muted" title={Object.entries(lm.sb).map(([i, sw]) => `${nameOf(+i)}: ${sw.map(s => `+${s.q} ${s.in} −${s.q} ${s.out}`).join(', ')}`).join('\n')}>{tx('⇄ com sideboard:')} {Object.keys(lm.sb).map(i => nameOf(+i)).join(', ')}</small>}
           </div>))}</div>}
         {!lm && !myGame && !t.free && t.status === 'running' && !(t.hold && !t.matches.some(m => m.g.length || m.job)) && t.matches.some(m => m.st === 'ready' && (m.how || 'forge') === 'forge') && <p className="tl-now muted"><span className="spin-dot" /> {tx('À espera da vez no Forge…')}</p>}
@@ -1211,6 +1213,19 @@ function progressOf(t, k, mLabel) {
   const left = t.status === 'running' && !t.free && !t.misto && per && per < 900 ? Math.round(((total - done) * (games / Math.max(done, 1)) * per) / 60) : 0
   const eta = left ? (left < 60 ? tx('≈ {t} min', { t: Math.max(1, left) }) : tx('≈ {h} h {m} min', { h: Math.floor(left / 60), m: left % 60 })) : ''
   return { done, total, label, eta }
+}
+
+// 2 contra 2 à mesma mesa (e Two-Headed Giant): as duas equipas, cada uma com os seus dois decks, e um «vs» só entre elas;
+// a minha equipa primeiro
+function TeamVs({ m, P, data, me, bo, nameOf }) {
+  const ts = [0, 1].sort((a, b) => m.p.slice(2 * b, 2 * b + 2).includes(me) - m.p.slice(2 * a, 2 * a + 2).includes(me))
+  return (
+    <div className="lv-teams">{ts.map((k, x) => { const ps = m.p.slice(2 * k, 2 * k + 2); return [x > 0 && <i key="vs" className="lv-vs">vs</i>,
+      <div key={k} className={`lv-team ${ps.includes(me) ? 'me' : ''}`}>
+        <small className="muted">{tx('Equipa {e}', { e: (ps[0] >> 1) + 1 })}{bo > 1 && <b>{m.w[k]}</b>}</small>
+        {ps.map(i => <span key={i} className={`lv-now-p ${i === me ? 'me' : ''}`}><Thumb data={data} p={P[i]} /><b title={nameOf(i)}>{nameOf(i)}</b></span>)}
+      </div>] })}</div>
+  )
 }
 
 // os resultados mais recentes (a partida acabada mais nova primeiro), cada um com os jogos para rever

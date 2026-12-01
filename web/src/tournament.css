@@ -235,6 +235,12 @@
 .lv-now-p .tp-thumb { width: 46px; height: 33px; }
 .lv-now-p b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
 .lv-now-p.me b { color: var(--me, var(--cyan)); }
+.lv-teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px 10px; }
+@media (min-width: 900px) { .lv-now-c:has(.lv-teams) { grid-column: span 2; } }
+@media (max-width: 640px) { .lv-teams { grid-template-columns: minmax(0, 1fr); } .lv-teams .lv-vs { justify-self: center; } }
+.lv-team { display: grid; gap: 6px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #0003; } .lv-team.me { border-color: var(--me, var(--cyan)); }
+.lv-team > small { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; letter-spacing: .02em; } .lv-team > small b { color: var(--gold2); font-size: 14px; }
+.lv-team .lv-now-p b { max-width: none; min-width: 0; } .lv-team .lv-now-p .tp-thumb { flex: none; } .lv-teams .lv-vs { margin: 0; }
 .lv-vs { font-style: normal; font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-right: 2px; }
 .lv-sc { font-style: normal; font-weight: 800; min-width: 22px; text-align: center; padding: 1px 6px; border-radius: 6px; background: #ffffff14; font-variant-numeric: tabular-nums; }
 

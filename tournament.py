@@ -407,14 +407,16 @@ def metrics(st, m, g):
     return out
 
 
-def fastest(m):
+def fastest(m, giant=False):
     """[o turno mais cedo em que cada equipa ganhou um jogo | None]. O Forge já conta os turnos de cada jogador (o turno 9 é o
-    9.º de quem joga); o tempo real (ms) fica guardado só para se ver, porque depende da carga da máquina."""
+    9.º de quem joga); o tempo real (ms) fica guardado só para se ver, porque depende da carga da máquina. giant: no Two-Headed Giant
+    o Forge conta os turnos das duas equipas seguidos."""
     h, best = len(m["p"]) // 2, [None, None]
     for x in m["g"]:
         if x.get("w") is not None and x.get("t") and not x.get("x"):
             k = m["p"].index(x["w"]) // h
-            best[k] = x["t"] if best[k] is None else min(best[k], x["t"])
+            t = math.ceil(x["t"] / 2) if giant else x["t"]
+            best[k] = t if best[k] is None else min(best[k], t)
     return best
 
 
@@ -426,7 +428,7 @@ def tiebreak(st, m, rule=None):
         ks = [tiebreak(st, m, r)[0] for r in ("pts", "life", "clock")]
         v = [ks.count(0), ks.count(1)]
     elif rule == "clock":
-        v = [-x if x is not None else None for x in fastest(m)]
+        v = [-x if x is not None else None for x in fastest(m, st.get("table") == "2hg")]
     elif rule in ("life", "pts"):
         c = "l" if rule == "life" else "pr"
         v = [round(sum(x[c][k] for x in gs), 3) for k in (0, 1)] if gs and all(c in x for x in gs) else [None, None]
@@ -434,7 +436,7 @@ def tiebreak(st, m, rule=None):
         return None, None
     if None in v:
         return None, None
-    show = [-x for x in v] if rule == "clock" else v
+    show = [-x for x in v] if rule == "clock" else [x / 2 for x in v] if rule == "life" and st.get("table") == "2hg" else v  # 2HG: vida partilhada, vem nos dois lugares
     return (None if v[0] == v[1] else int(v[1] > v[0])), show
 
 
@@ -493,7 +495,7 @@ def record(st, m, g, gid):
         # contra-relógio à melhor de 3: quem responde tem de ganhar em menos turnos; senão perde já a partida
         h, (g1, g2) = len(m["p"]) // 2, [x for x in m["g"] if not x.get("x")]
         if g1.get("t") and g2.get("t"):
-            r1, r2 = g1["t"], g2["t"]
+            r1, r2 = (math.ceil(x["t"] / 2) if st.get("table") == "2hg" else x["t"] for x in (g1, g2))
             if r2 >= r1:
                 k = m["p"].index(g1["w"]) // h
                 m["tie"] = {"r": "clock", "v": [r1, r2] if k == 0 else [r2, r1]}
@@ -1959,6 +1961,8 @@ def selfcheck():
     st, m = tie_series("clock", 3, [(0, 10, [1, 0]), (1, 8, [0, 1])])
     assert m["st"] != "done", m  # respondeu mais depressa: há 3.º jogo
     assert tie_series("clock", 2, [(0, 8, [1, 0]), (1, 7, [0, 1])])[1]["win"] is not None  # turnos 8 e 7 não são iguais
+    hg = {"p": [0, 1, 2, 3], "g": [{"w": 1, "t": 19}, {"w": 3, "t": 22}]}
+    assert fastest(hg, True) == [10, 11] and fastest(hg) == [19, 22]
     st, m = tie_series("extra", 2, [(0, 9, [1, 0]), (1, 9, [0, 1]), (1, 9, [0, 1])])
     assert m["win"] == m["p"][1], m
     st, m = tie_series("pts", 2, [(0, 9, [20, 0]), (1, 9, [8, -9])][:1] + [(1, 9, [0, 20])])
