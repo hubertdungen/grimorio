@@ -46,7 +46,7 @@ except ImportError:
 
 START_WAIT = 10  # segundos entre criar o torneio e o 1.º jogo (tempo para apostar)
 TYPES = {"elim": (4, 16), "dupla": (4, 16), "suico": (4, 32), "liga": (4, 16), "mesas": (4, 16),
-         "gauntlet": (3, 32), "rei": (4, 32), "grupos": (6, 16), "equipas": (6, 24),
+         "gauntlet": (3, 32), "rei": (4, 40), "grupos": (6, 16), "equipas": (6, 24),
          "jogo": (2, 4)}  # jogo avulso (fora de torneio): 2 decks = uma partida, 3–4 = uma mesa; sem troféus nem pódio
 GAUNTLET_WIN = 0.75  # no gauntlet o desafiante só é campeão se ganhar pelo menos 75% das partidas
 BO_OK = (1, 2, 3, 5)  # melhor de N; ganha quem passa de metade (Bo2: 2-0 ganha, 1-1 é empate)
@@ -384,8 +384,62 @@ def ko(st, m):
     return st["type"] in ("elim", "dupla") or st["type"] == "grupos" and m["b"] in ("W", "3")
 
 
+# Condição de vitória de uma partida empatada (st["tie"]; sem ela, o empate normal de sempre):
+# pts   progresso rumo à vitória somado dos jogos (a conta das estrelas vermelhas, ratings.progress)
+# life  soma da vida final dos jogos · clock contra-relógio: quem ganhou em menos rondas · all os três, à maioria
+# extra jogos a mais até desempatar (MAX_EXTRA) · seed o melhor seed/lugar na lista
+TIES = ("pts", "life", "clock", "all", "extra", "seed")
+TIE_W = {"all": 0.5, "pts": 0.4, "life": 0.3, "clock": 0.3}  # quanto a decisão mexe no resultado que conta para os ratings
+
+
+def metrics(st, m, g):
+    """O que o desempate precisa de um jogo, por equipa (2 lados): l = vida final somada, pr = progresso rumo à vitória."""
+    out, sides = {}, sim.SIDES[:len(m["seats"])]
+    last = ((g.get("summary") or {}).get("life") or [None])[-1]
+    h = len(m["p"]) // 2
+    team = [m["p"].index(i) // h for i in m["seats"]]
+    if last and len(last) == len(sides):
+        out["l"] = [sum(max(0, v) for v, t in zip(last, team) if t == k) for k in (0, 1)]
+    if len(sides) == 2 and ratings is not None and hasattr(ratings, "progs_of") and g.get("summary"):
+        pg = ratings.progs_of(g, st.get("base") or st["format"], (sides[team.index(0)], sides[team.index(1)]))
+        if pg:
+            out["pr"] = [pg[0]["p"], pg[1]["p"]]
+    return out
+
+
+def fastest(m):
+    """[melhor ronda em que cada equipa ganhou um jogo | None]: turnos do Forge a dividir pelos jogadores."""
+    h, best = len(m["p"]) // 2, [None, None]
+    for x in m["g"]:
+        if x.get("w") is not None and x.get("t") and not x.get("x"):
+            k, r = m["p"].index(x["w"]) // h, math.ceil(x["t"] / (2 * h))
+            best[k] = r if best[k] is None else min(best[k], r)
+    return best
+
+
+def tiebreak(st, m, rule=None):
+    """Partida empatada e a condição de vitória do torneio -> (equipa 0/1 | None, [valor de cada uma] | None)."""
+    rule = rule or st.get("tie")
+    gs = [x for x in m["g"] if not x.get("x")]
+    if rule == "all":
+        ks = [tiebreak(st, m, r)[0] for r in ("pts", "life", "clock")]
+        v = [ks.count(0), ks.count(1)]
+    elif rule == "clock":
+        v = [-x if x is not None else None for x in fastest(m)]
+    elif rule in ("life", "pts"):
+        c = "l" if rule == "life" else "pr"
+        v = [round(sum(x[c][k] for x in gs), 3) for k in (0, 1)] if gs and all(c in x for x in gs) else [None, None]
+    else:
+        return None, None
+    if None in v:
+        return None, None
+    show = [-x for x in v] if rule == "clock" else v
+    return (None if v[0] == v[1] else int(v[1] > v[0])), show
+
+
 def decide(st, m, note=None):
-    """Fecha a partida: ganha quem tem mais vitórias; empatada → o melhor seed na eliminação, empate nos outros."""
+    """Fecha a partida: ganha quem tem mais vitórias; empatada → a condição de vitória do torneio (st["tie"]) e, se não
+    houver ou não desempatar, o melhor seed na eliminação e empate nos outros."""
     if note:
         m["note"] = note
     if m["b"] == "P":
@@ -393,7 +447,9 @@ def decide(st, m, note=None):
     h = len(m["p"]) // 2  # 2 contra 2: a equipa k é p[k·2], p[k·2+1]; ganha (win) o 1.º dela
     if m["w"][0] != m["w"][1]:
         k = 0 if m["w"][0] > m["w"][1] else 1
-    elif ko(st, m):
+    elif (tb := tiebreak(st, m))[0] is not None:
+        k, m["tie"] = tb[0], {"r": st["tie"], "v": tb[1]}
+    elif ko(st, m) or st.get("tie") == "seed":
         sd = st.get("seed") or range(st["n"])
         k, m["tb"] = (0 if sd[m["p"][0]] < sd[m["p"][1]] else 1), 1  # desempate pelo seed
     else:
@@ -409,7 +465,9 @@ def record(st, m, g, gid):
     m["g"].append({"id": gid, "w": win, "t": g.get("turns"), "s": seats, **({"x": 1} if g.get("crashed") else {}),
                    **({"h": 1} if g.get("human") else {}),  # jogado por pessoas (Forge Play ou mesa livre)
                    **({"r": 1} if g.get("snaps") else {}),  # … mas com fotografias do estado: dá para rever
-                   **({"sb": m["sb"]} if m.get("sb") else {})})
+                   **({"sb": m["sb"]} if m.get("sb") else {}),
+                   **({"tm": 1} if g.get("time") else {}),  # acabou pelo relógio: pesa menos nos ratings
+                   **(metrics(st, m, g) if st.get("tie") in TIE_W and m["b"] != "P" and not g.get("crashed") else {})})
     if g.get("crashed"):
         m["err"] = m.get("err", 0) + 1
         if m["err"] >= MAX_ERRORS:
@@ -428,7 +486,18 @@ def record(st, m, g, gid):
     if win is not None:
         m["w"][m["p"].index(win) // (len(m["p"]) // 2)] += 1  # 2 contra 2: o lado que ganhou -> a equipa
     counted = sum(1 for x in m["g"] if not x.get("x"))
-    if max(m["w"]) > st["bo"] // 2 or counted >= st["bo"] + (MAX_EXTRA if ko(st, m) else 0):
+    tie = st.get("tie")
+    if tie == "clock" and st["bo"] == 3 and m["w"] == [1, 1] and counted == 2:
+        # contra-relógio à melhor de 3: quem responde tem de ganhar em menos rondas; senão perde já a partida
+        h, (g1, g2) = len(m["p"]) // 2, [x for x in m["g"] if not x.get("x")]
+        if g1.get("t") and g2.get("t"):
+            r1, r2 = (math.ceil(x["t"] / (2 * h)) for x in (g1, g2))
+            if r2 >= r1:
+                k = m["p"].index(g1["w"]) // h
+                m["tie"] = {"r": "clock", "v": [r1, r2] if k == 0 else [r2, r1]}
+                return m.update(st="done", win=m["p"][k * h], lose=m["p"][(1 - k) * h])
+    extra = MAX_EXTRA if tie == "extra" or ko(st, m) and not tie else 0
+    if max(m["w"]) > st["bo"] // 2 or counted >= st["bo"] + extra or tie == "extra" and counted >= st["bo"] and m["w"][0] != m["w"][1]:
         decide(st, m)
 
 
@@ -795,8 +864,11 @@ def create(owner, d):
         mixed = casual and len({p["format"] for p in players}) > 1
         bo = d.get("bo") if d.get("bo") in BO_OK and t != "mesas" and (d.get("bo") != 2 or t in BO2_OK) else 1
         rounds = None
+        loops = d["loops"] if t == "rei" and d.get("loops") in (1, 2, 3) else None
         if t in ("suico", "mesas", "rei"):  # no rei da colina `rounds` é o número de partidas
             base = {"suico": math.ceil(math.log2(n)), "mesas": 3, "rei": 3 * (n - 1)}[t]
+            if loops:  # rei da colina por voltas: em cada uma todos da fila desafiam uma vez
+                d = {**d, "rounds": loops * (n - 1)}
             try:
                 rounds = max(n - 1 if t == "rei" else 1, min(REI_MAX if t == "rei" else base + 3, int(d.get("rounds") or base)))  # rei: todos jogam pelo menos uma vez
                 if t == "suico":  # mais rondas que isto obriga a repetir adversários (ou a dar 2 isenções)
@@ -837,6 +909,12 @@ def create(owner, d):
             # os meus jogos jogo-os eu no Forge Play (1 contra 1 ou a minha mesa de 3–4, Commander incluído); os outros são
             # bot contra bot. Equipas (2 contra 2 / Two-Headed Giant) ficam de fora: o Forge Play não tem parceiro de equipa
             st["play_me"] = True
+        if d.get("tie") in TIES and t != "mesas" and not (d["tie"] == "clock" and bo == 1):  # o contra-relógio pede mais de um jogo
+            st["tie"] = d["tie"]
+        if casual and d.get("life") in sim.LIVES:
+            st["life"] = d["life"]
+        if t == "rei" and loops:
+            st["loops"] = loops
         st.update(sim.game_time(d))  # tempo por jogo, o que acontece no fim dele e o tempo para decidir (mesa estrita)
         st["ranked"] = ranked_rule(st)
         # começo: START_WAIT s para apostar (ou, com hold, só quando o dono carregar em «Começar»)
@@ -1401,6 +1479,20 @@ def counts_yellow(st):
     return ranked(st)
 
 
+def life_weight(st):
+    """Quanto pesa nos ratings um jogo com a vida mudada (casual): cada 10 a mais ou a menos que as regras tira 15%."""
+    return max(0.55, 1 - 0.15 * abs(st["life"] - sim.base_life(st["format"], 2)) / 10) if st.get("life") else 1.0
+
+
+def rate_rules(st, m, gs):
+    """(peso, resultado para o 1.º lado) de cada jogo: a vida mudada e o fim pelo relógio pesam menos; uma partida decidida
+    pela condição de vitória puxa o resultado de todos os seus jogos para quem a ganhou (TIE_W)."""
+    ks = [round(life_weight(st) * (0.5 if x.get("tm") else 1), 3) for x in gs]
+    s0 = [1.0 if x["w"] == m["p"][0] else 0.5 if x["w"] is None else 0.0 for x in gs]
+    q = TIE_W.get((m.get("tie") or {}).get("r"), 0)
+    return ks, [round(s + q * (float(m["win"] == m["p"][0]) - s), 3) for s in s0] if q else s0
+
+
 def rate(con, tid, st, m, owner):
     """Partida a dois acabada -> ratings; isentos, 2.ª final saltada, mesas e 2 contra 2 ficam de fora."""
     if ratings is None or m["b"] in ("P", "T") or m.get("bye") or m.get("skip"):  # mesas e 2 contra 2: o Elo é a dois
@@ -1412,6 +1504,7 @@ def rate(con, tid, st, m, owner):
     if games:
         try:
             kw = {} if counts_yellow(st) else {"casual": True}
+            kw["weights"], kw["scores"] = rate_rules(st, m, gs)
             if hasattr(ratings, "progs_of"):  # progresso rumo à vitória de cada um (estrelas vermelhas), dos jogos inteiros
                 rows = dict(con.execute(f"SELECT id, game FROM tournament_games WHERE id IN ({','.join('?' * len(gs))})",
                                         [x["id"] for x in gs]).fetchall())
@@ -1518,7 +1611,7 @@ def start_play(st, m, tid, owner, who, name):
             "round": f"{tid}:{m['id']}", "bo": st["bo"]} if st.get("misto") and P[h]["src"] == "meus" and P[other]["src"] in ("meus", "meta") and not others[1:] else None
     key = owner if who == "host" else f"{owner}~{who}"  # cada convidado tem as suas sessões (playnet: uma por dono)
     m["play"] = playnet.start(DATA, key, mine, opp, P[other].get("difficulty") or "default", name or "Tu", rate, chooser(m, [h, other]) if not others[1:] else None,
-                              [(d, P[i].get("difficulty") or "default") for d, i in zip(opps[1:], others[1:])])
+                              [(d, P[i].get("difficulty") or "default") for d, i in zip(opps[1:], others[1:])], **({"life": st["life"]} if st.get("casual") and st.get("life") else {}))
     m["seats"], m["by"] = [h] + others, who
     m.pop("want", None)
 
@@ -1732,7 +1825,7 @@ def launch(con, tid, st, owner):
     cmd = sim.GAME_TYPE.get(st["format"], "Constructed") != "Constructed"
     body = {"format": st["format"], "casual": st.get("casual"), "mode": mode, "games": 1,
             "clock": st.get("clock") or ((1500 if cmd else 900) if len(seats) > 2 else (600 if cmd else 300)),
-            "clock_exact": bool(st.get("clock")), "on_time": st.get("on_time"),
+            "clock_exact": bool(st.get("clock")), "on_time": st.get("on_time"), "life": st.get("life") if st.get("casual") else None,
             "seats": [{"deck": decks[i], "difficulty": st["players"][i]["difficulty"]} for i in seats]}
     try:
         m["job"], m["seats"] = sim.submit(DATA, body), seats
@@ -1837,6 +1930,36 @@ def selfcheck():
     assert m["st"] != "done"  # Bo5: com 2-1 ainda não acabou
     m = series("liga", 5, [0, 0, 1, 0])
     assert m["st"] == "done" and m["win"] == m["p"][0]
+
+    # condição de vitória: Bo2 a 1-1 por vida, contra-relógio (Bo2 e a resposta no Bo3), extra, e o resultado nos ratings
+    def tie_series(rule, bo, gs, t="liga"):  # gs = [(vencedor 0/1/None, turnos, [vida, vida])]
+        st = build(t, 4, bo=bo) | {"format": "modern", "tie": rule}
+        m = next(m for m in st["matches"] if m["st"] == "ready")
+        for k, turns, life in gs:
+            assert m["st"] != "done", (rule, bo, m)
+            m["seats"] = seats_for(m)
+            sw = m["seats"] != m["p"]
+            record(st, m, {"winner": "draw" if k is None else sim.SIDES[m["seats"].index(m["p"][k])], "turns": turns,
+                           "summary": {"life": [life[::-1] if sw else life]}}, 0)
+        return st, m
+    st, m = tie_series("life", 2, [(0, 9, [20, 0]), (1, 9, [-3, 4])])
+    assert m["win"] == m["p"][0] and m["tie"] == {"r": "life", "v": [20, 4]}, m
+    assert rate_rules(st, m, m["g"]) == ([1.0, 1.0], [1.0, 0.3]), rate_rules(st, m, m["g"])
+    assert tie_series("life", 2, [(0, 9, [5, 0]), (1, 9, [0, 5])])[1]["win"] is None  # vidas iguais: empate
+    st, m = tie_series("clock", 2, [(0, 12, [1, 0]), (1, 7, [0, 1])])
+    assert m["win"] == m["p"][1] and m["tie"]["v"] == [6, 4], m
+    st, m = tie_series("clock", 3, [(0, 8, [1, 0]), (1, 10, [0, 1])])
+    assert m["st"] == "done" and m["win"] == m["p"][0], m  # respondeu mais devagar: perde
+    st, m = tie_series("clock", 3, [(0, 10, [1, 0]), (1, 8, [0, 1])])
+    assert m["st"] != "done", m  # respondeu mais depressa: há 3.º jogo
+    st, m = tie_series("extra", 2, [(0, 9, [1, 0]), (1, 9, [0, 1]), (1, 9, [0, 1])])
+    assert m["win"] == m["p"][1], m
+    st, m = tie_series("pts", 2, [(0, 9, [20, 0]), (1, 9, [8, -9])][:1] + [(1, 9, [0, 20])])
+    assert m["st"] == "done", m
+    st, m = tie_series("all", 2, [(0, 6, [20, 0]), (1, 15, [0, 2])])
+    assert m["win"] == m["p"][0] and m["tie"]["r"] == "all", m
+    assert tie_series("seed", 2, [(0, 9, [1, 0]), (1, 9, [0, 1])])[1]["win"] is not None
+    assert life_weight({"format": "modern", "life": 40}) == 0.7 and life_weight({"format": "commander", "life": 40}) == 1 and life_weight({}) == 1
 
     def play(st, pick):
         """Joga o torneio até ao fim; pick(m) -> lugar vencedor (0/1) ou None (empate)."""

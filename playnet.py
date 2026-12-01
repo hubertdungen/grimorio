@@ -178,7 +178,7 @@ KEYS = "abcdef"  # a = tu; b… = os bots, pela ordem dos lugares
 MAX_OPPS = 5
 
 
-def start(data_dir, owner, deck, opp, difficulty="default", name="Tu", rate=None, chooser=None, more=()):
+def start(data_dir, owner, deck, opp, difficulty="default", name="Tu", rate=None, chooser=None, more=(), life=None):
     """deck/opp = {name, main, side, commanders}; devolve o id da sessão. Um jogo de cada vez por dono. rate: para os
     ratings quando acabar (ratings.from_forgeplay), ou None (não conta). more: mais adversários numa mesa (todos contra
     todos), [(deck, dificuldade)] — até 5 bots ao todo. Com comandante no meu deck é um jogo de Commander e todos os
@@ -210,7 +210,7 @@ def start(data_dir, owner, deck, opp, difficulty="default", name="Tu", rate=None
         args += ["ai", chooser if chooser in ("a", "b") and not extra else "-"]
     if multi:
         args += [",".join(["ffa"] * bool(extra) + ["cmd"] * cmd) or "-"]
-    sid, p, container, jdir = _spawn(data_dir, deck, opp, args, ai_b=True, extra=extra, gtype="Commander" if cmd else "Constructed")
+    sid, p, container, jdir = _spawn(data_dir, deck, opp, args, ai_b=True, extra=extra, gtype="Commander" if cmd else "Constructed", life=life)
     ks = list(nm)
     with COND:
         S[sid] = {"owner": owner, "p": p, "container": container, "dir": jdir, "seq": 0, "state": None, "prompt": None, "asks": {}, "log": [],
@@ -258,7 +258,7 @@ def start_pvp(data_dir, seats, decks, names, afk=AFK, clock=None, chooser=None, 
     return sid
 
 
-def _spawn(data_dir, deck, opp, args, ai_b, extra=(), gtype="Constructed"):
+def _spawn(data_dir, deck, opp, args, ai_b, extra=(), gtype="Constructed", life=None):
     """Arranca o GrimorioNet (contentor no servidor, Java local nos pacotes) com os dois decks -> (sid, processo, contentor, pasta)."""
     fdir = sim.forge_dir(data_dir)
     ext = os.path.join(os.path.dirname(os.path.realpath(fdir)), "forge-ext")  # ao lado do Forge (o build.sh põe-no lá)
@@ -276,7 +276,7 @@ def _spawn(data_dir, deck, opp, args, ai_b, extra=(), gtype="Constructed"):
         txt, _ = sim.to_dck(d, side.upper(), gtype, names, ai=ai_b)
         with open(os.path.join(jdir, f"{side}.dck"), "w", encoding="utf-8") as f:
             f.write(txt)
-    jvm = [sim.FORGE_XMX, "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8"]
+    jvm = [sim.FORGE_XMX, "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8", *([f"-Dgrimorio.life={int(life)}"] if life else [])]
     container = None
     if sim.RUNTIME == "local":
         cmd = [sim.JAVA, *jvm, f"-Duser.home={os.path.join(jdir, 'home')}", "-cp", os.pathsep.join([ext, os.path.join(fdir, sim.FORGE_JAR)]),

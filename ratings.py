@@ -45,7 +45,7 @@ def schema(con):
     con.execute("CREATE TABLE IF NOT EXISTS ratings_kv (k TEXT PRIMARY KEY, v TEXT)")
     with contextlib.suppress(sqlite3.OperationalError):  # resumo do jogo (dano por carta) dos jogos da Arena
         con.execute("ALTER TABLE rating_games ADD COLUMN summary TEXT")
-    for col in ("a_prog REAL", "b_prog REAL", "prog TEXT"):  # progresso rumo à vitória de cada lado (estrelas vermelhas)
+    for col in ("a_prog REAL", "b_prog REAL", "prog TEXT", "k REAL", "s REAL"):  # k/s: peso e resultado de a, se não forem os normais; progresso rumo à vitória de cada lado (estrelas vermelhas)
         with contextlib.suppress(sqlite3.OperationalError):
             con.execute(f"ALTER TABLE rating_games ADD COLUMN {col}")
     return con
@@ -149,12 +149,18 @@ def progs_of(g, fmt, sides=("a", "b")):
         return None
 
 
-def record_round(con, fmt, a, b, games, source, round_id=None, final=True, casual=False, progs=None):
+def score(w, s=None):
+    """Resultado de a num jogo: o guardado (partidas decididas pela condição de vitória) ou 1 / ½ / 0."""
+    return s if s is not None else 1.0 if w == "a" else 0.0 if w == "b" else 0.5
+
+
+def record_round(con, fmt, a, b, games, source, round_id=None, final=True, casual=False, progs=None, weights=None, scores=None):
     """a, b = {key, kind ('meu'|'meta'), name, owner}; games = ['a'|'b'|'draw', …] do ponto de vista de a (só os novos).
     Jogos e Elo atualizam-se jogo a jogo; com final=True a ronda fecha com todos os jogos já guardados com este round_id
     (os de chamadas anteriores com final=False incluídos). casual=True (ou um deck casual de um dos lados) -> vai para
     o rating casual (format CASUAL) em vez do do formato. progs = [(progress de a, progress de b) | None, …] alinhado com
-    games (ficam em a_prog/b_prog e as vias em prog). Devolve o round_id."""
+    games (ficam em a_prog/b_prog e as vias em prog). weights/scores = peso e
+    resultado (0–1, de a) de cada jogo quando não são os normais (tournament.rate_rules). Devolve o round_id."""
     rid = str(round_id or uuid.uuid4().hex)[:120]
     if a["key"] == b["key"]:
         return rid
@@ -165,17 +171,18 @@ def record_round(con, fmt, a, b, games, source, round_id=None, final=True, casua
         if w not in ("a", "b", "draw"):
             continue
         pg = (progs or [])[i] if i < len(progs or []) else None
-        s = 1.0 if w == "a" else 0.0 if w == "b" else 0.5
+        wk, ws = (weights or [])[i] if i < len(weights or []) else None, (scores or [])[i] if i < len(scores or []) else None
+        s, q = score(w, ws), 1.0 if wk is None else wk
         x = expected(ra[0], rb[0])
-        ra[0], rb[0] = ra[0] + (K_PROV if ra[1] < PROV else K) * (s - x), rb[0] + (K_PROV if rb[1] < PROV else K) * (x - s)
+        ra[0], rb[0] = ra[0] + q * (K_PROV if ra[1] < PROV else K) * (s - x), rb[0] + q * (K_PROV if rb[1] < PROV else K) * (x - s)
         ra[1] += 1
         rb[1] += 1
         for d, r, win, loss in ((a, ra, w == "a", w == "b"), (b, rb, w == "b", w == "a")):
             con.execute("UPDATE ratings SET elo=?, games=games+1, wins=wins+?, losses=losses+?, draws=draws+?, updated=?"
                         " WHERE key=? AND format=?", (r[0], win, loss, w == "draw", time.time(), d["key"], fmt))
-        con.execute("INSERT INTO rating_games (ts, format, a_key, b_key, winner, source, round_id, a_elo, b_elo, a_prog, b_prog, prog)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (time.time(), fmt, a["key"], b["key"], w, source, rid, ra[0], rb[0],
-                                                          *((pg[0]["p"], pg[1]["p"], json.dumps({"a": pg[0], "b": pg[1]})) if pg else (None,) * 3)))
+        con.execute("INSERT INTO rating_games (ts, format, a_key, b_key, winner, source, round_id, a_elo, b_elo, a_prog, b_prog, prog, k, s)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (time.time(), fmt, a["key"], b["key"], w, source, rid, ra[0], rb[0],
+                                                          *((pg[0]["p"], pg[1]["p"], json.dumps({"a": pg[0], "b": pg[1]})) if pg else (None,) * 3), None if q == 1 else q, None if s == score(w) else s))
     if final:
         wa = wb = 0
         for ak, w in con.execute("SELECT a_key, winner FROM rating_games WHERE round_id=?", (rid,)):
@@ -344,19 +351,19 @@ def layers(con):
     -> goal_stars; routes = média de cada via e `by` = em quantos jogos ganhos cada via foi a que decidiu."""
     # ponytail: refaz o Elo todo a cada pedido (~1 ms por mil jogos); guardar numa tabela se passar das centenas de milhares
     elo, out, R = {}, {}, resets(con)
-    for ts, ak, bk, w, pa, pb, pj in con.execute("SELECT ts, a_key, b_key, winner, a_prog, b_prog, prog FROM rating_games ORDER BY id"):
+    for ts, ak, bk, w, pa, pb, pj, wt, ws in con.execute("SELECT ts, a_key, b_key, winner, a_prog, b_prog, prog, k, s FROM rating_games ORDER BY id"):
         ak, bk = (k + "@antes" if k in R and ts < R[k] else k for k in (ak, bk))  # jogos de antes de um recomeço
         ra, rb = elo.setdefault(ak, [START, 0]), elo.setdefault(bk, [START, 0])
-        s = 1.0 if w == "a" else 0.0 if w == "b" else 0.5
+        s, wt = score(w, ws), 1.0 if wt is None else wt
         x = expected(ra[0], rb[0])
-        ra[0], rb[0] = ra[0] + (K_PROV if ra[1] < PROV else K) * (s - x), rb[0] + (K_PROV if rb[1] < PROV else K) * (x - s)
+        ra[0], rb[0] = ra[0] + wt * (K_PROV if ra[1] < PROV else K) * (s - x), rb[0] + wt * (K_PROV if rb[1] < PROV else K) * (x - s)
         ra[1], rb[1] = ra[1] + 1, rb[1] + 1
         rt = json.loads(pj) if pj else {}
         for k, p, me, won in ((ak, pa, "a", w == "a"), (bk, pb, "b", w == "b")):
             if p is None:
                 continue
-            o = out.setdefault(k, {"n": 0, "sum": 0.0, "routes": dict.fromkeys(ROUTES, 0.0), "by": {}})
-            o["n"], o["sum"] = o["n"] + 1, o["sum"] + p
+            o = out.setdefault(k, {"n": 0, "q": 0.0, "sum": 0.0, "routes": dict.fromkeys(ROUTES, 0.0), "by": {}})
+            o["n"], o["q"], o["sum"] = o["n"] + 1, o["q"] + wt, o["sum"] + wt * p  # média pesada
             r = rt.get(me) or {}
             for q in ROUTES:
                 o["routes"][q] += r.get(q) or 0
@@ -373,7 +380,7 @@ def layers(con):
     for k, (e, n) in elo.items():
         o = out.get(k)
         res[k] = {"blue": stars(e, pools.get(home.get(k, CASUAL), [])), "blue_elo": round(e), "blue_games": n,
-                  **({"red": goal_stars(o["sum"] / o["n"]), "red_games": o["n"], "goal": round(o["sum"] / o["n"], 3),
+                  **({"red": goal_stars(o["sum"] / o["q"]), "red_games": o["n"], "goal": round(o["sum"] / o["q"], 3),
                       "routes": {q: round(v / o["n"], 3) for q, v in o["routes"].items()}, "by": o["by"]} if o else {})}
     return res
 
@@ -917,6 +924,15 @@ def selfcheck():
     record_round(con, "pauper", D("meta:x"), D("meta:y"), ["b"], "torneio", rid)
     x = dict(zip(COLS, con.execute(f"SELECT {', '.join(COLS)} FROM ratings WHERE key='meta:x'").fetchone()))
     assert (x["games"], x["wins"], x["losses"], x["rounds"], x["round_wins"], x["round_losses"]) == (4, 2, 2, 2, 1, 1), x
+    # peso e resultado de um jogo (tournament.rate_rules): metade do K, empate puxado para a; e o azul refaz-se igual
+    cw = sqlite3.connect(":memory:")
+    schema(cw)
+    cw.execute("CREATE TABLE IF NOT EXISTS decks (id TEXT, body TEXT, deleted REAL, owner TEXT, name TEXT)")
+    record_round(cw, "pauper", D("meta:p"), D("meta:q"), ["draw"], "torneio", "w1", weights=[0.5], scores=[0.75])
+    assert abs(cw.execute("SELECT elo FROM ratings WHERE key='meta:p'").fetchone()[0] - (START + 0.5 * K_PROV * 0.25)) < 1e-6
+    assert layers(cw)["meta:p"]["blue_elo"] == round(START + 0.5 * K_PROV * 0.25) and cw.execute("SELECT k, s FROM rating_games").fetchone() == (0.5, 0.75)
+    record_round(cw, "pauper", D("meta:p"), D("meta:q"), ["a"], "torneio", "w2")
+    assert cw.execute("SELECT k, s FROM rating_games ORDER BY id DESC").fetchone() == (None, None)  # jogo normal: como sempre
     # Lab: Bo3 pelo match_id; 2–0 fecha a série
     con.execute("INSERT INTO decks VALUES ('d1', 'Meu', 'pauper', '{}', 0, 'ana', NULL)")
     for w in ("a", "a"):

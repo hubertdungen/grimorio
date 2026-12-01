@@ -267,7 +267,7 @@ def route(con, method, path, owner, body, guest=None):
         if guest:
             return guest_room(con, owner, guest, body if isinstance(body, dict) else {})
         d = body or {}
-        spec = {k: d.get(k) for k in ("name", "type", "format", "casual", "bo", "third", "rounds", "seeding", "team", "cross", "hold", "free", "misto", "wait", "strict", "giant")}
+        spec = {k: d.get(k) for k in ("name", "type", "format", "casual", "bo", "third", "rounds", "seeding", "team", "cross", "hold", "free", "misto", "wait", "strict", "giant", "tie", "life", "loops")}
         spec.update(sim.game_time(d))
         players = [{**{k: p.get(k) for k in ("src", "ref", "difficulty", "cover", "colors", "me", "name", "plays")}, "by": "host"} for p in (d.get("players") or []) if isinstance(p, dict)]
         for p in players:  # sem nome (pedido pela API): o do deck guardado

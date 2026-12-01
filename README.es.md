@@ -302,6 +302,13 @@ en la nube es para ordenadores y servidores de un solo dueño.
   tres pasos (formato y sistema, mazos, resumen); la vista en directo muestra el progreso, lo que se está jugando, cuándo
   te toca, los últimos resultados con repeticiones y el camino de tu mazo en el cuadro; el historial es una galería con
   búsqueda, filtros y vista en cuadrícula o en lista.
+- **Reglas de enfrentamiento a tu gusto:** un tiempo límite por partida y qué pasa cuando se acaba. Si un enfrentamiento
+  queda empatado, eliges cómo se decide: empate normal, por puntos (la misma cuenta de las estrellas rojas), por vidas,
+  contrarreloj, todo junto, prórroga o mejor cabeza de serie. Los torneos casuales pueden cambiar la vida inicial (20 a
+  50) y el rey de la colina admite hasta 40 mazos y de 1 a 3 vueltas. Las estrellas lo pesan todo: una vida inicial
+  cambiada, una partida que acaba por tiempo y un desempate cuentan distinto que una victoria limpia.
+- **Un final de partida claro:** quién ganó, el puesto de cada uno, la vida final y cuándo salió, con una losa de piedra
+  que cae en la mesa de cada jugador. Dorada para quien gana y negra para quien pierde a dos, números romanos en las mesas.
 - **Ratings y ranking**: de 0 a 6 estrellas por mazo (Elo por formato, más un rating casual aparte), estrellas blancas
   y número de trofeos, filtros míos / amigos / comunidad / meta, salón de la fama y galería de trofeos, alimentados por
   las pruebas, los torneos y una Arena automática opcional.

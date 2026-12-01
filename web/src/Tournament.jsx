@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom'
 import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.js'
 import { coverOf, colorsOf, HUE } from './data.js'
 import { DeckArt } from './deckart.jsx'
-import { GameTime, timeBody, clockL, onTimeL } from './gametime.jsx'
+import { timeBody, clockL, onTimeL } from './gametime.jsx'
+import { MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -33,7 +34,7 @@ const TYPES = {
   liga: [tx('Liga (todos contra todos)'), 4, 16, tx('Cada deck joga uma vez contra cada um dos outros; vitória 3, empate 1. O mais justo e o mais longo.')],
   mesas: [tx('Mesas (multijogador)'), 4, 16, tx('Para Commander e jogos a 3–4: mesas de todos contra todos, um jogo por mesa; pontos pelo lugar (1.º 3, 2.º 2, 3.º 1, 4.º 0). Em cada ronda as mesas refazem-se pelos pontos.')],
   gauntlet: [tx('Gauntlet (o meu deck contra todos)'), 3, 32, tx('O desafiante (o deck marcado com ☆ eu ou, sem ele, o 1.º da lista) joga uma partida contra cada um dos outros, pela ordem da lista. Só é campeão se ganhar pelo menos 75% das partidas; sem isso não há pódio.')],
-  rei: [tx('Rei da colina'), 4, 32, tx('Dois decks jogam; quem ganha fica na colina e quem perde vai para o fim da fila, e o seguinte da fila desafia o rei. Num empate o rei fica. Ganha a série de vitórias mais longa (desempate: vitórias, depois menos derrotas).')],
+  rei: [tx('Rei da colina'), 4, 40, tx('Dois decks jogam; quem ganha fica na colina e quem perde vai para o fim da fila, e o seguinte da fila desafia o rei. Num empate o rei fica. Ganha a série de vitórias mais longa (desempate: vitórias, depois menos derrotas).')],
   grupos: [tx('Grupos + eliminação'), 6, 16, tx('Grupos de 4 (ou de 3) em que todos jogam contra todos (vitória 3, empate 1). Os 2 primeiros de cada grupo passam a uma eliminação simples com jogo de 3.º lugar, em que os 1.ºs de grupo defrontam os 2.ºs de outros grupos.')],
   jogo: [tx('Jogo avulso (fora de torneio)'), 2, 4, tx('Um só jogo entre 2 decks (melhor de 1, 3 ou 5) ou uma mesa de 3–4 todos contra todos. Vê-se ao vivo e pode-se apostar, mas não dá troféus nem conta para pódios.')],
   equipas: [tx('Equipas (2 ou 3 por equipa)'), 6, 24, tx('Os decks formam equipas pela ordem da lista (1.º e 2.º = equipa 1…). As equipas jogam todas contra todas: o tabuleiro 1 de uma contra o tabuleiro 1 da outra, e assim por diante; ganha a equipa com mais tabuleiros ganhos (vitória 3, empate 1). Todos os decks da equipa sobem ao pódio.')],
@@ -195,7 +196,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const [type, setType] = useState(defType(format))
   const [bo, setBo] = useState(1)
   const [third, setThird] = useState(true)
-  const [rounds, setRounds] = useState('')
+  const [rounds, setRounds] = useState(''), rules = useRules()
   const [seeding, setSeeding] = useState('aleatorio')
   const [name, setName] = useState('')
   const [players, setPlayers] = useState([])
@@ -295,8 +296,8 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
     setPlayers(out.slice(0, max).map(w => ({ key: `${w.src}:${w.ref}:${Math.random()}`, src: w.src, ref: w.ref, name: w.name, difficulty: (w.src === 'meus' && myDiff) || allDiff, fmt: w.format, cover: w.cover || '', colors: w.colors || '' })))
     if (places.includes(1)) { setChamps(true); setPods(false) } else { setPods(true); setChamps(false) }
   }
-  const roundsDef = type === 'suico' ? Math.ceil(Math.log2(Math.max(n, 2))) : type === 'rei' ? 3 * Math.max(n - 1, 1) : 3  // rei: nº de partidas (por omissão 3 × (decks − 1); até 200)
-  const R = +rounds || roundsDef
+  const roundsDef = type === 'suico' ? Math.ceil(Math.log2(Math.max(n, 2))) : type === 'rei' ? loopsOf(rules.loops, n) * Math.max(n - 1, 1) : 3  // rei: voltas × (decks − 1) partidas
+  const R = (type !== 'rei' && +rounds) || roundsDef
   const G = Math.ceil(n / 4), T = Math.floor(n / team)  // grupos: grupos de 4 ou 3 (+ chave dos 2·G apurados, com 3.º lugar)
   const matches = { elim: n - 1 + (third && n >= 4 ? 1 : 0), dupla: 2 * n - 1, suico: R * Math.ceil(n / 2), liga: (n * (n - 1)) / 2, mesas: R * Math.ceil(n / 4),
     gauntlet: Math.max(n - 1, 0), rei: R, equipas: ((T * (T - 1)) / 2) * (table ? 1 : team),
@@ -359,7 +360,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const openRoom = async () => {
     setBusy(true); setErr('')
     try {
-      await post('/api/rooms', { name: name.trim() || suggested, type, format, casual, hold, cross, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...(free && { free: true }), ...(misto && { misto: true, wait }), ...((free || misto) && strict && { strict: true }),
+      await post('/api/rooms', { name: name.trim() || suggested, type, format, casual, hold, cross, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...rulesBody({ type, bo: boOf, casual, free, n }), ...(free && { free: true }), ...(misto && { misto: true, wait }), ...((free || misto) && strict && { strict: true }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name: nm, plays }) => ({ src, ref, difficulty, cover, colors, me, name: nm, plays })) })
       onRoom()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -367,7 +368,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
   const start = async () => {
     setBusy(true); setErr('')
     try {
-      const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team, ...timeBody(),
+      const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...rulesBody({ type, bo: boOf, casual, free, n }),
         ...(type === 'equipas' && { table, bal_fmt: mixF && tops.balFmt, bal_elo: tops.balElo, same_fmt: mixF && !table && tops.sameFmt }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name }) => ({ src, ref, difficulty, cover, colors, me, name })) })  // name: a mensagem de erro diz qual
       onCreated(id)
@@ -441,14 +442,16 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
               <Field label={tx('Partidas')} hint={type === 'mesas' ? null : BO_L[boOf]}>
                 {type === 'mesas' ? <span className="tg-fixed">{tx('um jogo por mesa')}</span>
                   : <Seg label={tx('Partidas')} value={boOf} onChange={setBo} opts={[[1, 'Bo1', BO_L[1]], BO2.includes(type) && [2, 'Bo2', BO_L[2]], [3, 'Bo3', BO_L[3]], [5, 'Bo5', BO_L[5]]]} />}</Field>
-              {(type === 'suico' || type === 'mesas' || type === 'rei') && <Field label={type === 'rei' ? tx('N.º de partidas') : tx('Rondas')} hint={type === 'rei' ? tx('Pelo menos {m} (para todos os decks jogarem) e até 200', { m: Math.max(n - 1, 1) }) : null}>
-                <Stepper label={type === 'rei' ? tx('N.º de partidas') : tx('Rondas')} value={rounds} placeholder={String(roundsDef)} min={type === 'rei' ? Math.max(n - 1, 1) : 1} max={type === 'rei' ? 200 : type === 'suico' ? Math.max(1, Math.min(roundsDef + 3, n % 2 ? n : n - 1)) : roundsDef + 3} onChange={setRounds} /></Field>}
+              {(type === 'suico' || type === 'mesas') && <Field label={tx('Rondas')}>
+                <Stepper label={tx('Rondas')} value={rounds} placeholder={String(roundsDef)} min={1} max={type === 'suico' ? Math.max(1, Math.min(roundsDef + 3, n % 2 ? n : n - 1)) : roundsDef + 3} onChange={setRounds} /></Field>}
+              {type === 'rei' && <Field label={tx('Voltas')} hint={tx('{n} partidas: em cada volta todos desafiam o rei uma vez', { n: R })}>
+                <Seg label={tx('Voltas')} value={rules.loops} onChange={v => setRules({ loops: v })} opts={[[0, tx('Auto ({n})', { n: loopsOf(0, n) })], [1, '1'], [2, '2'], [3, '3']]} /></Field>}
               {type === 'equipas' && <Field label={tx('Decks por equipa')}><Seg label={tx('Decks por equipa')} value={team} onChange={setTeam} opts={[[2, '2'], [3, '3']]} /></Field>}
               <Field label={tx('Seeds')}><Seg label={tx('Seeds')} value={seeding} onChange={setSeeding} opts={[['aleatorio', tx('Sorteados ao começar')], ['ordem', tx('Pela ordem da lista')]]} /></Field>
               {type === 'equipas' && <Field className="full" label={tx('As equipas jogam')} hint={team !== 2 ? tx('À mesma mesa só com equipas de 2 (o Forge joga até 4 lugares).') : tx('Tabuleiro a tabuleiro: cada deck joga um contra um com o do outro lado. À mesma mesa: os dois decks de cada equipa jogam juntos contra os dois da outra, num só jogo a quatro — com a vida de cada um, ou em Two-Headed Giant (vida partilhada, 30 por equipa; veneno da equipa, 15 = derrota; a equipa que começa não compra no 1.º turno; a equipa perde junta).')}>
                 <Seg wide label={tx('As equipas jogam')} value={table} onChange={v => setTop('table', v)} opts={[['', tx('Tabuleiro a tabuleiro')], ['equipas', tx('2 contra 2 à mesma mesa'), undefined, team !== 2], ['2hg', tx('Two-Headed Giant (vida partilhada)'), undefined, team !== 2 || !!F.cmd]]} /></Field>}
             </div>
-            <GameTime bots={!free} online={(free || misto) && strict} />
+            <MatchRules type={type} bo={boOf} casual={casual} fmt={format} free={free} online={(free || misto) && strict} />
             {(type === 'elim' || type === 'equipas') && <div className="tg-tgls">
               {type === 'elim' && <Tgl on={third} set={setThird}>{tx('Jogo de 3.º lugar')}</Tgl>}
               {type === 'equipas' && <>
@@ -1079,12 +1082,15 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
         <div className="tl-chips">
           <span className="tl-chip"><b>{TYPES[t.type]?.[0]}</b></span>
           <span className="tl-chip">{t.casual ? tx('casual, regras de {f}', { f: FORMAT[t.format]?.name || t.format }) : FORMAT[t.format]?.name || t.format}</span>
+          {t.tie && <span className="tl-chip" title={tx('Se a partida acabar empatada')}>{tieL(t.tie)}</span>}
+          {t.life > 0 && <span className="tl-chip" title={tx('Vida inicial')}>♥ {t.life}</span>}
           {t.clock > 0 && <span className="tl-chip" title={onTimeL(t.on_time || 'auto')}>⏱ {clockL(t.clock)}</span>}
           <span className="tl-chip">{t.type === 'mesas' ? tx('um jogo por mesa') : `Bo${t.bo}`}</span>
           <span className="tl-chip">{tx('{n} decks', { n: P.length })}</span>
           {t.free ? <span className="tl-chip">🃏 {tx('mesa livre')}</span> : t.misto ? <span className="tl-chip">🎮 {tx('misto: pessoas e bots')}</span> : null}
           {t.team ? <span className="tl-chip">{tx('equipas de {s}', { s: t.team })}</span> : null}
           {t.table ? <span className="tl-chip">{tableL(t.table)}</span> : null}
+          {t.loops ? <span className="tl-chip">🔁 {tx('{n} volta|{n} voltas', { n: t.loops })}</span> : null}
           {t.rounds ? <span className="tl-chip">{t.type === 'rei' ? tx('{n} partida|{n} partidas', { n: t.rounds }) : tx('{n} ronda|{n} rondas', { n: t.rounds })}</span> : null}
           <span className="tl-chip"><time dateTime={new Date(t.ts * 1000).toISOString()}>{when(t.ts)}</time></span>
         </div>
@@ -1147,6 +1153,7 @@ function progressOf(t, k, mLabel) {
   const open = ms.filter(m => m.st !== 'done' && !m.bye).sort((a, b) => rank(a) - rank(b) || a.r - b.r || ms.indexOf(a) - ms.indexOf(b))[0]
   const R = t.rounds || Math.max(...ms.map(m => m.r), 1)
   const label = t.status === 'done' ? STATUS.done : t.status === 'cancelled' ? STATUS.cancelled : !open ? '—'
+    : t.type === 'rei' && t.loops > 1 ? tx('Volta {v} de {l} · partida {a} de {b}', { v: Math.min(t.loops, Math.floor(done / (t.n - 1)) + 1), l: t.loops, a: Math.min(done + 1, total), b: total })
     : t.type === 'rei' ? tx('Partida {a} de {b}', { a: Math.min(done + 1, total), b: total }) : t.type === 'gauntlet' ? tx('Adversário {a} de {b}', { a: Math.min(done + 1, total), b: total })
       : ['W', 'L', 'F', '3'].includes(open.b) ? mLabel(open) : tx('Ronda {r} de {n}', { r: open.r, n: R })
   const games = ms.reduce((a, m) => a + m.g.length, 0), start = t.start_at || t.ts, per = games >= 2 ? (Date.now() / 1000 - start) / games : 0
@@ -1322,7 +1329,7 @@ function Match({ m, data, P, live, num, onGame, label, me, casual, odds, bet, fr
   }
   return (
     <div className={`tm ${m.st} ${now ? 'now' : ''} ${m.bye ? 'isbye' : ''} ${me != null && m.p.includes(me) ? 'mine' : ''} ${fresh?.has(m.id) ? 'fresh' : ''}`} data-mid={m.id}>
-      <div className="tm-h"><span>#{num[m.id]}{label ? ` · ${label}` : ''}</span>{m.how && <span className={`how-chip how-${m.how}`} title={HOW[m.how][1]}>{HOW[m.how][0]}</span>}{now && <span className="livepill">{tx('● a jogar')}</span>}{m.tb ? <span className="muted" title={tx('Empatados depois dos jogos extra: passa o melhor seed')}>{tx('desempate pelo seed')}</span> : null}{m.note && <span className="muted" title={tx(m.note)}>⚠</span>}</div>
+      <div className="tm-h"><span>#{num[m.id]}{label ? ` · ${label}` : ''}</span>{m.how && <span className={`how-chip how-${m.how}`} title={HOW[m.how][1]}>{HOW[m.how][0]}</span>}{now && <span className="livepill">{tx('● a jogar')}</span>}{m.tie && <span className="tie-chip" title={tx('Empatada em jogos: decidida pela condição de vitória ({r})', { r: tieL(m.tie.r) })}>{tieChip(m.tie)}</span>}{m.tb ? <span className="muted" title={tx('Empatados depois dos jogos extra: passa o melhor seed')}>{tx('desempate pelo seed')}</span> : null}{m.note && <span className="muted" title={tx(m.note)}>⚠</span>}</div>
       {(tt ? [0, 1, 2, 3] : [0, 1]).map(slot)}
       {odds?.[m.id] && bet && <BetPop m={m} odds={odds[m.id]} P={P} bet={bet} />}
       {m.g.length > 0 && <div className="tm-g"><GameChips m={m} onGame={onGame} P={P} /></div>}
@@ -1387,17 +1394,20 @@ function Standings({ t, data, P, me, casual, rows = t.standings, title = tx('Cla
   // forma: as últimas 5 partidas de cada deck (a mais recente à direita)
   const formOf = i => t.matches.filter(m => m.st === 'done' && m.p.includes(i) && m.b !== 'P').sort((a, b) => a.r - b.r || t.matches.indexOf(a) - t.matches.indexOf(b)).slice(-5)
     .map(m => (m.bye ? 'w' : m.win == null ? 'd' : (m.b === 'T' ? (m.win === m.p[0]) === (m.p.indexOf(i) < 2) : m.win === i) ? 'w' : 'l'))
+  const [all, setAll] = useState(false), long = rows.length > 12  // muitos decks: os 8 da frente, o rei e o meu; o resto a pedido
+  const vis = (s, k) => !long || all || k < 8 || s.i === me || (rei && t.hill?.king === s.i)
   const FL = { w: tx('vitória'), l: tx('derrota'), d: tx('empate') }
   return (
     <section className="card ts-stand">
       <h4>{title}</h4>
       <div className="ts-scroll"><table className="lab-table ts-table"><thead><tr><th className="num">#</th><th>{tx('Deck')}</th>{rei ? <th className="num" title={tx('A série de vitórias mais longa como rei')}>{tx('Série')}</th> : <th className="num">{tx('Pts')}</th>}{pods ? <><th className="num">{tx('1.ºs lugares')}</th><th className="num">{tx('Mesas')}</th></> : <><th className="num">{tx('V-D-E')}</th><th className="num" title={tx('% de vitórias dos adversários')}>OMW%</th><th className="num" title={tx('% de jogos ganhos')}>GW%</th></>}{!pods && <th className="ts-form" title={tx('As últimas 5 partidas')}>{tx('Forma')}</th>}<th className="ts-diff">{tx('Dificuldade')}</th></tr></thead>
-        <tbody>{rows.map((s, k) => (
+        <tbody>{rows.map((s, k) => !vis(s, k) ? null : (
           <tr key={s.i} className={`${t.champion === s.i || k < cut ? 'champ-row' : ''} ${s.i === me ? 'me-row' : ''}`}><td className="num">{k + 1}</td><td><span className="ts-cell"><Thumb data={data} p={P[s.i]} /><span className="ts-dn">{P[s.i]?.name}{rei && t.hill?.king === s.i && <span title={tx('Rei da colina')}> 👑</span>}</span><span className="ts-tags"><OwnTag p={P[s.i]} />{s.i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[s.i]?.format} />}</span></span></td><td className="num"><b>{rei ? s.best : s.pts}</b></td>
             {pods ? <><td className="num">{s.v}</td><td className="num">{s.v + s.d + s.e}</td></> : <><td className="num">{s.v}-{s.d}-{s.e}{s.bye ? <small className="muted"> {tx('({b} isento)', { b: s.bye })}</small> : null}</td><td className="num">{s.opp.length ? pct(s.omw) : '—'}</td><td className="num">{s.gw + s.gl + (s.gd || 0) ? pct(s.gwp) : '—'}</td></>}
             {!pods && <td className="ts-form"><span className="lv-form">{formOf(s.i).map((c, x) => <i key={x} className={c} title={FL[c]} />)}</span></td>}
             <td className="small muted ts-diff">{DIFF_INFO[P[s.i]?.difficulty]?.label || P[s.i]?.difficulty}</td></tr>
         ))}</tbody></table></div>
+      {long && <button className="link small" onClick={() => setAll(!all)} aria-expanded={all}>{all ? tx('Ver só a frente') : tx('Ver os {n} decks', { n: rows.length })}</button>}
     </section>
   )
 }
@@ -1443,14 +1453,16 @@ function Gauntlet({ t, ...tools }) {
 
 // rei da colina: o rei, a série dele, quem o está a desafiar e a fila
 function Hill({ t, data, P }) {
-  const h = t.hill, cur = t.matches.find(m => m.st !== 'done')
+  const h = t.hill, cur = t.matches.find(m => m.st !== 'done'), per = t.n - 1, done = t.matches.filter(m => m.st === 'done').length
   if (!h) return null
+  const q = (i, k) => <span key={i} className={`hq ${k === 0 ? 'next' : ''}`} title={`${k + 1}. ${P[i]?.name}`}><Thumb data={data} p={P[i]} /><small>{k + 1}</small></span>
   return (
     <section className="card">
       <h4>👑 {tx('Rei da colina')}</h4>
       <p><span className="ts-name"><Thumb data={data} p={P[h.king]} /> <b>{P[h.king]?.name}</b></span> <span className="muted small">{tx('série de {s}', { s: h.streak })}</span></p>
       {cur && <p className="small">{tx('A desafiar: {d}', { d: P[cur.p[1]]?.name })}</p>}
-      <div className="hill-q"><span className="muted small">{tx('Fila:')}</span>{h.queue.length ? h.queue.map((i, k) => <span key={i} className={`hq ${k === 0 ? 'next' : ''}`} title={`${k + 1}.º · ${P[i]?.name}`}><Thumb data={data} p={P[i]} /><small>{k + 1}</small></span>) : <span className="muted">—</span>}</div>
+      {t.loops > 1 && <div className="hill-loops" role="img" aria-label={tx('{n} volta|{n} voltas', { n: t.loops })}>{Array.from({ length: t.loops }, (_, v) => { const d = Math.max(0, Math.min(per, done - v * per)); return <span key={v} className={d > 0 && d < per ? 'now' : ''}><small>{tx('Volta {v}', { v: v + 1 })} · {d}/{per}</small><i><b style={{ width: `${(100 * d) / per}%` }} /></i></span> })}</div>}
+      <div className="hill-q"><span className="muted small">{tx('Fila:')}</span>{h.queue.length ? <>{h.queue.slice(0, 8).map(q)}{h.queue.length > 8 && <details className="hill-more"><summary>+{h.queue.length - 8}</summary><div>{h.queue.slice(8).map((i, k) => q(i, k + 8))}</div></details>}</> : <span className="muted">—</span>}</div>
     </section>
   )
 }
@@ -1467,11 +1479,14 @@ function HillThread({ t, data, P, live, num, onGame, me, casual, odds, bet, fres
   }
   const now = ms.filter(m => m.st !== 'done' && (live?.ids?.has(m.id) || m.st === 'ready')).slice(0, 1)
   const done = ms.filter(m => m.st === 'done').reverse()
-  const [hp, setHp] = useState(0), [doneP, hpp, hpages] = page(done, hp, 24)  // rei da colina com dezenas de partidas: 24 por página
+  const per = t.n - 1, L = t.loops || 1, [lp, setLp] = useState(0), v = lp || Math.min(L, Math.max(1, Math.ceil(done.length / per)))  // uma volta de cada vez (a que decorre)
+  const inLoop = L > 1 ? done.filter(m => Math.ceil(m.r / per) === v) : done
+  const [hp, setHp] = useState(0), [doneP, hpp, hpages] = page(inLoop, hp, 12)  // dezenas de partidas: 12 por página
   return (
     <section className="card hill-thread">
       <h4>{tx('Partidas')} <span className="muted small">{tx('{a} de {b}', { a: done.length, b: t.rounds || t.matches.length })}</span></h4>
       {now.map(m => <Match key={m.id} m={m} data={data} P={P} live={live} num={num} onGame={onGame} me={me} casual={casual} odds={odds} bet={bet} fresh={fresh} label={tx('Partida {r}', { r: m.r })} />)}
+      {L > 1 && <Seg label={tx('Volta')} value={v} onChange={x => { setLp(x); setHp(0) }} opts={Array.from({ length: L }, (_, x) => [x + 1, tx('Volta {v}', { v: x + 1 }), undefined, x > 0 && done.length <= x * per])} />}
       <div className="ht-grid">{doneP.map(m => {
         const [k, c] = m.p, w = m.win
         const side = i => <span className={`ht-d ${w === i ? 'win' : ''} ${i === me ? 'me' : ''}`} title={P[i]?.name}><Thumb data={data} p={P[i]} /><span>{P[i]?.name}</span>{w === i && <i>👑</i>}</span>
@@ -1479,7 +1494,7 @@ function HillThread({ t, data, P, live, num, onGame, me, casual, odds, bet, fres
           <div key={m.id} className={`ht-m ${m.p.includes(me) ? 'mine' : ''}`}>
             <span className="ht-n">#{m.r}</span>
             {side(k)}<span className="ht-vs">⚔</span>{side(c)}
-            <span className="ht-s" title={tx('série do rei depois desta partida')}>{w == null ? tx('empate') : `×${streak[m.id]}`}</span>
+            <span className="ht-s" title={tx('série do rei depois desta partida')}>{w == null ? tx('empate') : `×${streak[m.id]}`}{m.tie && <small title={tieL(m.tie.r)}> {tieChip(m.tie)}</small>}</span>
             {m.g.length > 0 && <span className="ht-g"><GameChips m={m} onGame={onGame} P={P} /></span>}
           </div>
         )

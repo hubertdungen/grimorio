@@ -169,6 +169,8 @@ public class GrimorioNet {
             players.add(r.setPlayer(pvp ? new forge.player.LobbyPlayerHuman(x[1], 0, 0) : GrimorioSim.withBrain((forge.ai.LobbyPlayerAi) GamePlayerUtil.createAiPlayer(x[1], x.length > 2 ? x[2] : (a.length > 3 ? a[3] : "Default")), java.util.EnumSet.noneOf(forge.ai.AIOption.class))));
             more.add(r);
         }
+        Integer life = Integer.getInteger("grimorio.life");  // torneio casual com a vida inicial escolhida
+        if (life != null) for (RegisteredPlayer r : players) r.setStartingLife(life);
         boolean giant = pvp && mode.contains("2hg") && players.size() == 4;
         if (giant) for (int k = 0; k < 4; k++) { players.get(k).setTeamNumber(k < 2 ? 1 : 2); players.get(k).setStartingLife(30); }  // 2HG: a+b contra c+d, 30 de vida
         MULTI = players.size() > 2;

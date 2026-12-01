@@ -590,14 +590,14 @@ def rebuild_ratings(con):
     R = {k[6:]: json.loads(v) for k, v in con.execute("SELECT k, v FROM ratings_kv WHERE k LIKE 'reset:%'")}
     meta = {(k, f): (kind, own, name) for k, f, kind, own, name in con.execute("SELECT key, format, kind, owner, name FROM ratings")}
     S, rounds = {}, {}
-    for gid, ts, fmt, ak, bk, w, rid in con.execute("SELECT id, ts, format, a_key, b_key, winner, round_id FROM rating_games ORDER BY ts, id").fetchall():
+    for gid, ts, fmt, ak, bk, w, rid, q, ws in con.execute("SELECT id, ts, format, a_key, b_key, winner, round_id, k, s FROM rating_games ORDER BY ts, id").fetchall():
         ka, kb = (k + "@antes" if k in R and (ts or 0) < R[k] else k for k in (ak, bk))
         ra, rb = S.setdefault((ka, fmt), [ratings.START, 0, 0, 0, 0]), S.setdefault((kb, fmt), [ratings.START, 0, 0, 0, 0])
         if w in ("a", "b", "draw"):
-            s = 1.0 if w == "a" else 0.0 if w == "b" else 0.5
+            s, q = ratings.score(w, ws), 1.0 if q is None else q
             x = ratings.expected(ra[0], rb[0])
-            ra[0], rb[0] = (ra[0] + (ratings.K_PROV if ra[1] < ratings.PROV else ratings.K) * (s - x),
-                            rb[0] + (ratings.K_PROV if rb[1] < ratings.PROV else ratings.K) * (x - s))
+            ra[0], rb[0] = (ra[0] + q * (ratings.K_PROV if ra[1] < ratings.PROV else ratings.K) * (s - x),
+                            rb[0] + q * (ratings.K_PROV if rb[1] < ratings.PROV else ratings.K) * (x - s))
             for r, win, loss in ((ra, w == "a", w == "b"), (rb, w == "b", w == "a")):
                 r[1] += 1
                 r[2] += win

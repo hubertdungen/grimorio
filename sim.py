@@ -1031,7 +1031,7 @@ def submit(data_dir, body):
                      "search": search, "teams": teams, "mode": mode, **({"forte_off": True} if forte_off else {}),
                      "forge": fdir, "cards": cards,
                      **({"cmd_seats": [int(bool(decks[s].get("commanders"))) for s in sides],
-                         "life": [base_life(fmt, n)] * n} if casual else {}),
+                         "life": [body["life"] if body.get("life") in LIVES else base_life(fmt, n)] * n} if casual else {}),
                      "setup": {s: {"commanders": list(decks[s].get("commanders") or []),
                                    "size": sum(decks[s]["main"].values())} for s in sides}}}
     global _worker
@@ -1258,6 +1258,9 @@ def publish_live(jid, buf, a):
         pass  # a vista ao vivo é um extra; o resultado final não depende dela
 
 
+LIVES = (20, 30, 40, 50)  # vida inicial à escolha nos torneios casuais (sem escolha: a das regras)
+
+
 def game_time(d):
     """Definições de tempo vindas do browser (Definições › Tempo, Laboratório, torneio, sala), limpas: clock = segundos por
     jogo de bots (sem ela, o automático do formato), on_time = o que acontece no fim do tempo, afk = segundos que uma
@@ -1408,7 +1411,8 @@ def _play(jid, a, cmd, decks, use_ext, container=None):
         raise RuntimeError(f"O Forge não terminou em {timeout} s e foi parado.")
     if "Could not load deck" in out:
         raise RuntimeError("O Forge não conseguiu ler um dos decks.")
-    games = [time_result(multi_result({**parse_game(lines, res, a["cards"], cmd_of(a)), "setup": a.get("setup")}, a), a)
+    start = {"startLife": a["life"][0]} if a.get("life") else {}  # modo casual: a vida com que se jogou (esferas e progresso)
+    games = [time_result(multi_result({**parse_game(lines, res, a["cards"], cmd_of(a)), "setup": a.get("setup"), **start}, a), a)
              for lines, res in split_games(out)]
     with open(os.path.join(os.path.dirname(os.path.dirname(a["dir"])), "last.log"), "w", encoding="utf-8") as f:
         f.write(out)  # saída crua do último trabalho, para depuração

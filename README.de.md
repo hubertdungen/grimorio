@@ -302,6 +302,14 @@ nur ihre eigenen Daten; der Cloud-Ordner ist für Computer und Server mit einem 
   in drei Schritten (Format und System, Decks, Übersicht); die Live-Ansicht zeigt den Fortschritt, was gerade läuft,
   wann du dran bist, die letzten Ergebnisse mit Wiederholungen und den Weg deines Decks durch den Turnierbaum; der
   Verlauf ist eine Galerie mit Suche, Filtern und Raster- oder Listenansicht.
+- **Eigene Match-Regeln:** ein Zeitlimit pro Spiel und was passiert, wenn es abläuft. Endet ein Match unentschieden, wählst
+  du, wie entschieden wird: normales Unentschieden, nach Punkten (dieselbe Rechnung wie bei den roten Sternen), nach Leben,
+  Zeitfahren, alles zusammen, Verlängerung oder besserer Setzplatz. Casual-Turniere können das Startleben ändern (20 bis
+  50), King of the Hill nimmt bis zu 40 Decks und 1 bis 3 Durchgänge. Die Sterne gewichten all das: geändertes Startleben,
+  ein durch die Uhr beendetes Spiel und ein Tiebreak zählen anders als ein klarer Sieg.
+- **Ein klares Spielende:** wer gewonnen hat, der Platz jedes Spielers, das Endleben und wann er ausschied, dazu eine
+  Steinplatte, die auf jede Tischseite kracht. Golden für den Sieger und schwarz für den Verlierer im Duell, römische Zahlen
+  an Tischen.
 - **Ratings und Rangliste** – 0–6 Sterne pro Deck (Elo pro Format, dazu ein eigenes Casual-Rating), weiße Sterne und
   Anzahl der Trophäen, Filter meine / Freunde / Community / Meta, Ruhmeshalle und Trophäengalerie, gespeist aus Tests,
   Turnieren und einer optionalen automatischen Arena.

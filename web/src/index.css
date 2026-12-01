@@ -4880,3 +4880,15 @@ select.demote:hover { border-color: var(--gold); }
 .eb-places small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 600px) { .endbanner { padding: 10px 12px; } .eb-places { font-size: 13px; gap: 2px; } .eb-places li { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; } .eb-places small { font-size: 11px; white-space: normal; text-align: right; max-width: 92px; } }
 @media (prefers-reduced-motion: reduce) { .pstone svg, .ps-crack { animation: none; } .ps-dust { display: none; } .endbanner.ranked { animation-delay: 0s; } }
+/* torneio: regras e tempo dobráveis, condição de vitória, voltas do rei da colina */
+.tg-rules { margin: 10px 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; } .tg-rules[open] { padding-bottom: 8px; }
+.tg-rules > summary { cursor: pointer; padding: 10px 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; list-style-position: inside; }
+.tg-tie { display: grid; gap: 5px; margin: 8px 0; } .tg-tie > small { font-size: 12px; line-height: 1.4; } .tg-tie button:disabled { opacity: .45; }
+.tie-chip { padding: 1px 7px; border-radius: 99px; background: #f2b84b22; color: var(--gold2); font-size: 11px; white-space: nowrap; }
+.hill-loops { display: flex; gap: 8px; margin: 4px 0 8px; } .hill-loops span { flex: 1; min-width: 0; display: grid; gap: 3px; } .hill-loops small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.hill-loops i { height: 6px; border-radius: 99px; background: #ffffff14; overflow: hidden; } .hill-loops b { display: block; height: 100%; background: var(--gold); } .hill-loops .now small { color: var(--gold2); }
+.hill-q { flex-wrap: wrap; } .hill-more > summary { cursor: pointer; padding: 4px 8px; color: var(--muted); font-size: 12px; } .hill-more[open] { flex-basis: 100%; } .hill-more > div { display: flex; flex-wrap: wrap; gap: 6px 4px; }
+/* a dois (ou em equipas): pedra dourada de quem venceu, pedra preta de quem perdeu */
+.pstone.win { --c: #e3b94f; --n: #4a3206; } .pstone.lose { --c: #34363d; --n: #08090b; } .pstone.lose .ps-lo { fill: #ffffff30; } .pstone.lose .ps-rim { stroke: #ffffff26; }
+.pstone .ps-sym { fill: none; stroke: var(--n); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; } .pstone.lose .ps-sym { stroke: #0b0c0f; }
+.pstone.lose .ps-n { fill: #0b0c0f; } .eb-places .win i, .eb-places .win span { color: #f0c96a; } .eb-places .lose i { color: #8b8e98; }

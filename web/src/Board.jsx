@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
 import { tx, num, ord } from './i18n.js'
 import { endWhy } from './gametime.jsx'
-import { PlaceStones, placesOf, ROMAN } from './places.jsx'
+import { PlaceStones, placesOf, mark, duel } from './places.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
 import { useColors, sideColors, Syms, keepOnScreen } from './ui.jsx'
 import { playEvent, play } from './sfx.js'
@@ -2467,7 +2467,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
               <b>{endWhy(game)?.t || (game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: who[game.winner], t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns }))}</b>
               {endWhy(game) && <span>{endWhy(game).why}</span>}
               {ranks && pov === 'a' && ranks.a !== 1 && <span className="eb-win">🏆 <b>{S.filter(k => ranks[k] === 1).map(k => who[k]).join(' + ')}</b></span>}
-              {ranks ? <ol className="eb-places">{S.filter(k => ranks[k]).sort((x, y) => ranks[x] - ranks[y]).map(k => <li key={k} className={`r${Math.min(ranks[k], 4)}`}><i aria-label={ord(ranks[k])}>{ROMAN[ranks[k]]}</i><span>{who[k]}</span><small>♥ {lifeTxt(s[k].life)}{s[k].out ? ` · ${tx('eliminado no turno {n}', { n: s[k].out })}` : ''}</small></li>)}</ol>
+              {ranks ? <ol className="eb-places">{S.filter(k => ranks[k]).sort((x, y) => ranks[x] - ranks[y]).map(k => <li key={k} className={duel(ranks) ? (ranks[k] === 1 ? 'win' : 'lose') : `r${Math.min(ranks[k], 4)}`}><i aria-label={ord(ranks[k])}>{mark(ranks[k], duel(ranks))}</i><span>{who[k]}</span><small>♥ {lifeTxt(s[k].life)}{s[k].out ? ` · ${tx('eliminado no turno {n}', { n: s[k].out })}` : ''}</small></li>)}</ol>
                 : <span>{tx('Vida final: {x}', { x: S.map(k => `${who[k]} ${lifeTxt(s[k].life)}`).join(' · ') })}</span>}
               <span className="row-btns">
                 {next?.has && playing && next.auto && <Countdown key={`${game.g}-${next.secs}`} secs={next.secs} onDone={next.go} />}

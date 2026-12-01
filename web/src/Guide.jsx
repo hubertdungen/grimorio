@@ -269,6 +269,8 @@ function guide(P) {
         ] },
         { g: 'torneio', t: tx('Torneio'), go: { col: 'torneio' }, rows: [
           [tx('✦ Criar · Regras'), tx('nome, casual, formato, tipo (eliminação simples ou dupla, suíço, liga, mesas, gauntlet, rei da colina, grupos, equipas), partidas Bo1–Bo5 e rondas.')],
+          [tx('⚙ Regras e tempo'), tx('tempo por jogo e, se uma partida acabar empatada, quem ganha: empate normal, por pontos (a conta das estrelas vermelhas), por vida, contra-relógio, tudo junto, prolongamento ou melhor seed. Nos casuais, a vida inicial (20 a 50).')],
+          [tx('🔁 Voltas do rei da colina'), tx('1 a 3 voltas, até 40 decks: em cada volta todos da fila desafiam o rei uma vez, para os últimos também terem a sua vez.')],
           [tx('✦ Criar · Decks'), tx('🎲 Preencher até N (teus, amigos, comunidade, meta, por estrelas), 🥈 Pódios e 🏆 Campeões de torneios antigos, ou + um a um; ☆ eu marca o teu deck.')],
           [tx('🏆 Começar o torneio'), tx('começa (10 s para apostar, ou espera pelo teu OK). 🏅 Ranked quando não é casual e pelo menos 20% dos decks são do meta.')],
           [tx('🎮 Jogo eu os jogos do meu deck'), tx('os jogos do teu deck jogas tu no Forge Play; os outros joga o Forge.')],
@@ -288,6 +290,7 @@ function guide(P) {
         { g: 'ratings', t: tx('Ratings e Arena'), go: { col: 'ratings' }, rows: [
           [tx('Estrelas de 0 a 6'), tx('a hipótese de ganhar a um deck médio do formato: 3★ ganha metade das vezes, 6★ ganha sempre. Mais claras = provisórias (menos de 10 jogos).')],
           [tx('Amarelas, azuis, vermelhas'), tx('amarelas: jogos normais do formato; azuis: todos, casuais incluídos; vermelhas: quanto chega ao objetivo de vitória.')],
+          [tx('O que pesa nas estrelas'), tx('cada 10 de vida a mais ou a menos que as regras tira 15% ao peso do jogo; um jogo que acaba pelo relógio pesa metade; uma partida decidida por pontos, vida ou contra-relógio puxa o resultado para quem a ganhou (40%, 30% e 30%; tudo junto, 50%).')],
           [tx('Normal / Casual, formato, de quem'), tx('filtram a tabela; tocar num deck mostra a curva e as rondas.')],
           [tx('Arena automática'), tx('o Forge joga rondas ao acaso para encher os ratings, só quando o simulador está livre. ▶ Ligar a Arena / 👁 Ver ao vivo.')],
         ] },

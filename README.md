@@ -283,6 +283,13 @@ sync is for computers and single-owner servers.
   system, decks, summary); the live view shows the progress, what's playing now, when it's your turn, the latest results
   with replays and your deck's path through the bracket; the history is a gallery with search, filters and a grid or
   list view.
+- **Match rules of your own:** a time limit per game and what happens when it runs out. If a match ends tied, choose how
+  it is decided: normal draw, on points (the same maths as the red stars), on life, time trial, all combined, overtime or
+  better seed. Casual tournaments can set the starting life (20 to 50), and king of the hill takes up to 40 decks and 1 to
+  3 loops. The stars weigh all of it: a changed starting life, a game ended by the clock and a match decided on a tiebreak
+  count differently from a clean win.
+- **A clear end to every game:** who won, every player's placing, final life and when they went out, with a stone slab
+  crashing onto each side of the table. Golden for the winner and black for the loser in duels, Roman numerals in pods.
 - **Ratings and ranking** — 0–6 stars per deck (Elo per format, plus a separate casual rating), white stars and trophy
   count, mine / friends / community / meta filters, hall of fame and trophy gallery, fed by tests, tournaments and an
   optional automatic Arena.

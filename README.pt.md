@@ -290,6 +290,13 @@ computadores e servidores de um só dono.
   sem dinheiro a sério). Criar um torneio leva três passos (formato e sistema, decks, resumo); a vista ao vivo mostra o
   progresso, o que se está a jogar, quando é a tua vez, os últimos resultados com réplicas e o caminho do teu deck na
   árvore; o registo é uma galeria com pesquisa, filtros e vista em grelha ou em lista.
+- **Regras de partida à tua escolha:** um tempo limite por jogo e o que acontece quando acaba. Se uma partida ficar
+  empatada, escolhes como se decide: empate normal, por pontos (a mesma conta das estrelas vermelhas), por vida,
+  contra-relógio, tudo junto, prolongamento ou melhor seed. Os torneios casuais podem mudar a vida inicial (20 a 50) e o
+  rei da colina leva até 40 decks e 1 a 3 voltas. As estrelas pesam tudo isto: uma vida inicial mudada, um jogo que acaba
+  pelo relógio e uma partida decidida no desempate contam de forma diferente de uma vitória limpa.
+- **Um fim de jogo claro:** quem venceu, o lugar de cada um, a vida final e quando saiu, com uma pedra a cair na mesa de
+  cada jogador. Dourada para quem venceu e preta para quem perdeu a dois, números romanos nas mesas.
 - **Ratings e ranking** — 0–6 estrelas por deck (Elo por formato, mais um rating casual à parte), estrelas brancas e
   número de troféus, filtros meus / amigos / comunidade / meta, hall da fama e galeria de troféus, alimentados por testes, torneios e uma Arena automática opcional.
 - **Online e amigos** — o separador Online tem **＋ Criar sala** (com amigos, com bots do Forge ou a solo; mesa livre ou
