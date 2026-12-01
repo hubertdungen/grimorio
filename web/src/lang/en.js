@@ -3869,6 +3869,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge asked for a choice with no valid option: it went on without it.",
   "Sem cartas para escolher — continuar": "No cards to choose — continue",
   "Aspeto das partículas": "Particle look",
+  "Jogo {g} de {bo} · {need}–0 ganha, 1–1 é empate (ou o desempate do torneio)": "Game {g} of {bo} · {need}–0 wins, 1–1 is a draw (or the tournament's tiebreak)",
   "Discretos (gravações de cartas, dados e fichas)": "Discreet (recordings of cards, dice and chips)",
   "Sideboard entre jogos (bots e pessoas)": "Sideboard between games (bots and people)",
   "ronda {n}": "round {n}",

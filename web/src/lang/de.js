@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge verlangte eine Auswahl ohne gültige Option: es ging ohne weiter.",
   "Sem cartas para escolher — continuar": "Keine Karten zur Auswahl — weiter",
   "Aspeto das partículas": "Aussehen der Partikel",
+  "Jogo {g} de {bo} · {need}–0 ganha, 1–1 é empate (ou o desempate do torneio)": "Spiel {g} von {bo} · {need}–0 gewinnt, 1–1 ist unentschieden (oder der Tiebreak des Turniers)",
   "Discretos (gravações de cartas, dados e fichas)": "Dezent (Aufnahmen von Karten, Würfeln und Chips)",
   "Sideboard entre jogos (bots e pessoas)": "Sideboard zwischen den Spielen (Bots und Personen)",
   "ronda {n}": "Runde {n}",

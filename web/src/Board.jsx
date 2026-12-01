@@ -2155,7 +2155,7 @@ const lost = w => !!w && w !== 'a' && w !== 'draw'  // com 3+ jogadores ganha qu
 function Score({ sc, ended, winner, a, b, fa, fb }) {
   const wa = sc.a + (ended && winner === 'a' ? 1 : 0), wb = sc.b + (ended && lost(winner) ? 1 : 0)
   const sw = sc.sw + (ended && winner === 'a' ? 1 : 0), sl = sc.sl + (ended && lost(winner) ? 1 : 0)
-  const need = Math.ceil(sc.bo / 2), done = wa >= need || wb >= need
+  const need = Math.floor(sc.bo / 2) + 1, done = wa >= need || wb >= need  // Bo2: só 2–0 fecha; 1–1 é empate (ou o desempate do torneio)
   const lead = wa > wb ? 'a' : wb > wa ? 'b' : ''
   return (
     <div className="score" role="status">
@@ -2163,7 +2163,7 @@ function Score({ sc, ended, winner, a, b, fa, fb }) {
       <span className={`sc-box ${ended ? 'bump' : ''}`} key={`${wa}-${wb}`}><b className={lead === 'a' ? 'lead' : ''}>{wa}</b><i>–</i><b className={lead === 'b' ? 'lead' : ''}>{wb}</b></span>
       <span className={`sc-n b ${lead === 'b' ? 'lead' : ''}`} title={b}>{fb}{b}</span>
       <span className="sc-meta">
-        {sc.bo > 1 ? <>{jsx(tx('Jogo {g} de {bo} · melhor de {bo} (ganha quem chegar a {need})'), { g: <b>{sc.g}</b>, bo: sc.bo, need })}{done && <> · <b className={wa > wb ? 'ok-t' : 'bad-t'}>{wa > wb ? tx('série ganha') : tx('série perdida')}</b></>}</> : tx('Jogo único')}
+        {sc.bo > 1 ? <>{jsx(sc.bo % 2 ? tx('Jogo {g} de {bo} · melhor de {bo} (ganha quem chegar a {need})') : tx('Jogo {g} de {bo} · {need}–0 ganha, 1–1 é empate (ou o desempate do torneio)'), { g: <b>{sc.g}</b>, bo: sc.bo, need })}{done && <> · <b className={wa > wb ? 'ok-t' : 'bad-t'}>{wa > wb ? tx('série ganha') : tx('série perdida')}</b></>}</> : tx('Jogo único')}
         {sc.series > 1 && <> · {jsx(tx('Série {s} de {total}'), { s: <b>{sc.serie}</b>, total: sc.series })}</>}
         {sc.total > 1 && <> · {jsx(tx('Sessão: {w} – {l} ({k}/{total} jogos)'), { w: <b className="ok-t">{tx('{n} V', { n: sw })}</b>, l: <b className="bad-t">{tx('{n} D', { n: sl })}</b>, k: sc.k, total: sc.total })}</>}
       </span>

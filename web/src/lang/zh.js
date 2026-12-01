@@ -3861,6 +3861,7 @@ export default {
   "O Forge pedia uma escolha sem nenhuma opção válida: seguiu sem ela.": "Forge 要求选择，但没有任何有效选项：已跳过。",
   "Sem cartas para escolher — continuar": "没有可选择的牌 — 继续",
   "Aspeto das partículas": "粒子外观",
+  "Jogo {g} de {bo} · {need}–0 ganha, 1–1 é empate (ou o desempate do torneio)": "第 {g}/{bo} 局 · {need}–0 获胜，1–1 为平局（或按赛事决胜规则）",
   "Discretos (gravações de cartas, dados e fichas)": "轻柔（卡牌、骰子与筹码录音）",
   "Sideboard entre jogos (bots e pessoas)": "局间换备牌（机器人与玩家）",
   "ronda {n}": "第 {n} 回合",
