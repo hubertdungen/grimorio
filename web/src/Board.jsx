@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { img, artPick, artMapOf, basicSplit, sf, sideways } from './data.js'
 import { tx, num, ord } from './i18n.js'
 import { endWhy } from './gametime.jsx'
+import { orbit, settle, clearFloating } from './manaorbit.js'
 import { PlaceStones, placesOf, mark, duel } from './places.jsx'
 import { tokenCard, onTokens, tokensVer } from './tokens.js'
 import { useColors, sideColors, Syms, keepOnScreen } from './ui.jsx'
@@ -1651,13 +1652,19 @@ function fetchedFly(el, lib, cols) {
   setTimeout(() => { if (g.isConnected) { g.remove(); el.style.visibility = '' } }, 1400)
 }
 // mana: um terreno (ou outra fonte) que vira para dar mana solta uma mini-esfera da cor dela, que voa para o feitiço na pilha
-function manaFly(el, cols, k, delay) {
+function manaFly(el, cols, k, delay, max = 2) {
   const r = (el.querySelector('.pc-rot') || el).getBoundingClientRect()
   if (!r.width) return
   const t = document.querySelector('.stackfx .stk.top') || document.querySelector(`.bside.p-${k} .orb:not(.orb-proxy)`), q = t?.getBoundingClientRect()
   if (!q?.width) return
   const host = fxHost(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2
   const orb = t.classList.contains('orb') ? t : null
+  play(`mana_${cols[0] in LCOL ? cols[0] : 'C'}`, { side: k })
+  // sem feitiço à espera: fica a flutuar à volta da esfera até ser usada ou se perder (manaorbit.js)
+  if (orb && fpPrefs().manaOrbit) {
+    cols.slice(0, max).forEach((c, i) => setTimeout(() => orbit(k, c, LCOL[c], x0, y0, (Math.random() - 0.5) * 300 + (i ? 80 : -80), -380 - Math.random() * 160), delay + i * 90))
+    return
+  }
   cols.slice(0, 2).forEach((c, i) => {
     const m = document.createElement('i'); m.className = 'zmana'; m.style.setProperty('--c', LCOL[c]); Object.assign(m.style, { left: `${x0}px`, top: `${y0}px`, opacity: 0 })
     host.append(m)
@@ -1786,7 +1793,8 @@ function sparkle(el) {
   }
 }
 export function ZoneFx({ s, data, quiet }) {
-  const prev = useRef(null), seen = useRef(new Set()), keys = useRef(null), fetching = useRef({}), taps = useRef(new Map())  // fetching: lado -> {cols, t} (uma fetch à procura)
+  const prev = useRef(null), seen = useRef(new Set()), keys = useRef(null), fetching = useRef({}), taps = useRef(new Map()), manaPrev = useRef(null)  // fetching: lado -> {cols, t} (uma fetch à procura)
+  useEffect(() => () => clearFloating(), [])
   useLayoutEffect(() => {
     if (!s?.sides) return
     const snap = {}
@@ -1797,6 +1805,9 @@ export function ZoneFx({ s, data, quiet }) {
     const p = prev.current
     prev.current = snap
     const calm = quiet || !p || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const mp = manaPrev.current, mnow = { stk: (s.stack || []).length, seq: (s.stack || []).at(-1)?.uid, ph: `${s.turn}|${s.phase}`, pool: Object.fromEntries(s.sides.map(k => [k, s[k]?.mana || null])) }
+    manaPrev.current = mnow
+    if (calm) clearFloating()
     // quando entrou cada permanente: quem exilou pode ter aparecido um desenho antes da carta exilada sair (Forge Play)
     const first = keys.current || new Map(), tnow = Date.now(), boot = !keys.current, live = s.sides.flatMap(k => (s[k]?.perms || []).filter(p => !p.dying))
     for (const p of live) if (!first.has(p.key)) first.set(p.key, boot ? 0 : tnow)
@@ -1829,6 +1840,7 @@ export function ZoneFx({ s, data, quiet }) {
       if (seen.current.size > 600) seen.current = new Set([...seen.current].slice(-300))
       if (calm) return
       let mn = 0
+      const gave = {}  // {lado: {cor: já atribuída a uma fonte}}
       for (const k of s.sides) for (const p of s[k]?.perms || []) {  // virou para dar mana: a mini-esfera voa para o feitiço
         const was = tapsPrev.get(p.key)  // o estado do desenho anterior
         if (was === false && p.tapped && !p.dying && !p.attacking) {
@@ -1836,10 +1848,18 @@ export function ZoneFx({ s, data, quiet }) {
           if (c && (/Land/.test(c.t) || /\{T\}[^:]*: Add /.test(c.o || ''))) {
             const el = document.querySelector(`.bside.p-${k} .pc[data-z="k:${CSS.escape(String(p.key))}"]`)
             const cs = (c.o || '').match(/Add \{([WUBRGC])\}/g)?.map(x => x[5]) || landCols(c)
-            if (el && mn < 8) manaFly(el, [...new Set(cs)], k, 60 * mn++)
+            if (!el || mn >= 8) continue
+            // com a reserva exata (Forge Play), a cor que entrou mesmo; sem ela, a que o texto da carta diz
+            const now = mnow.pool[k], was2 = mp?.pool[k], got = now ? [...'WUBRGC'].flatMap(x => Array(Math.max(0, (now[x] || 0) - (was2?.[x] || 0) - (gave[k]?.[x] || 0))).fill(x)) : []
+            const use = got.length ? (cs.filter(x => got.includes(x)).length ? got.filter(x => cs.includes(x)) : got) : [...new Set(cs)]
+            const take = got.length ? use.slice(0, /\{T\}[^:]*: Add (\{[WUBRGC]\}){2}/.test(c.o || '') ? 2 : 1) : use
+            if (got.length) for (const x of take) { (gave[k] ||= {})[x] = (gave[k][x] || 0) + 1 }
+            manaFly(el, take, k, 60 * mn++, got.length ? 3 : 2)
           }
         }
       }
+      // mana usada junta-se à esfera; a que se perde com o fim da fase rebenta
+      if (mp) { const t0 = performance.now() + 80; setTimeout(() => settle(s.sides, manaPrev.current?.pool || mnow.pool, mnow.stk > mp.stk || (mnow.seq != null && mnow.seq !== mp.seq), mnow.ph !== mp.ph, t0), 700) }
       for (const [k, p] of entered) {  // terrenos que acabaram de entrar
         const c = lookup(data, p.name), el = document.querySelector(`.bside.p-${k} .pc[data-z="k:${CSS.escape(String(p.key))}"]`)
         if (!el || !c || !/Land/.test(c.t)) continue
@@ -2168,7 +2188,7 @@ function ScoreN({ sc, ended, game, who, fm }) {
 
 export const HANDS = [['ambas', tx('Mãos: ambas visíveis')], ['minha', tx('Mãos: só a minha')], ['nenhuma', tx('Mãos: ambas escondidas')]]
 
-export default function Replay({ data, game: game0, onBack, backLabel = tx('← Relatório'), deckName, pov = 'a', track = false, bets, bots, live = false, next, speed0, onSpeed, hands: hands0, onHands, onPlayFrom, score, arts: arts0, formats, owns }) {  // arts: {a: {nome: link}, b: …} arte própria de cada deck (torneio: game.arts; Laboratório: game.decks); formats: {a: 'Pauper', b: …} (modo casual)
+export default function Replay({ data, game: game0, onBack, backLabel = tx('← Relatório'), deckName, pov = 'a', track = false, bets, bots, live = false, next, speed0, onSpeed, hands: hands0, onHands, onPlayFrom, score, arts: arts0, formats, owns, after }) {  // arts: {a: {nome: link}, b: …} arte própria de cada deck (torneio: game.arts; Laboratório: game.decks); formats: {a: 'Pauper', b: …} (modo casual)
   const game = useMemo(() => giantTurns(game0), [game0])
   const art = useMemo(() => ({ arts: arts0 || game.arts || (game.decks && Object.fromEntries(Object.entries(game.decks).map(([k, d]) => [k, artMapOf(d)]))), k: null }), [arts0, game]), arts = art.arts
   const [hands, setHandsS] = useState(hands0 || 'ambas')
@@ -2469,6 +2489,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
               {ranks && pov === 'a' && ranks.a !== 1 && <span className="eb-win">🏆 <b>{S.filter(k => ranks[k] === 1).map(k => who[k]).join(' + ')}</b></span>}
               {ranks ? <ol className="eb-places">{S.filter(k => ranks[k]).sort((x, y) => ranks[x] - ranks[y]).map(k => <li key={k} className={duel(ranks) ? (ranks[k] === 1 ? 'win' : 'lose') : `r${Math.min(ranks[k], 4)}`}><i aria-label={ord(ranks[k])}>{mark(ranks[k], duel(ranks))}</i><span>{who[k]}</span><small>♥ {lifeTxt(s[k].life)}{s[k].out ? ` · ${tx('eliminado no turno {n}', { n: s[k].out })}` : ''}</small></li>)}</ol>
                 : <span>{tx('Vida final: {x}', { x: S.map(k => `${who[k]} ${lifeTxt(s[k].life)}`).join(' · ') })}</span>}
+              {after}
               <span className="row-btns">
                 {next?.has && playing && next.auto && <Countdown key={`${game.g}-${next.secs}`} secs={next.secs} onDone={next.go} />}
                 <button onClick={() => go(0)}>{tx('⏮ ver de novo')}</button>

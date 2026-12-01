@@ -6,6 +6,7 @@
 // dele (RemoteTaverna: os pedidos /api/taverna, /api/rooms… vão para lá com o convite, remote.js; os decks são os dele).
 import './taverna.css'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { play } from './sfx.js'
 import { tx, LOCALE } from './i18n.js'
 import { FORMAT } from './formats.js'
 import { colorsOf } from './data.js'
@@ -293,6 +294,7 @@ function Chat({ s, msgs, more, loadOlder, shelf, shelfBy, data, act, send, openD
       el.scrollTop = nu ? nu.offsetTop - el.clientHeight / 3 : el.scrollHeight
       return
     }
+    if (!msgs[msgs.length - 1]?.mine) play('msg')
     if (nearEnd() || msgs[msgs.length - 1]?.mine) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); else setBelow(true)
   }, [last]) // eslint-disable-line react-hooks/exhaustive-deps
   const onCall2 = c => onCall(c)

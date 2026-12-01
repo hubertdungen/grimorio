@@ -35,6 +35,7 @@ export const fpPrefs = () => {
     botOrb: o.botOrb === 'random' ? 'random' : 'deck',
     orb3d: o.orb3d !== false,  // esfera em 3D (WebGL); desligado = a clássica
     orbFluid: o.orbFluid !== false,  // fluidos por cor pelo que está em campo (só no estilo automático); desligado = o líquido do estilo
+    manaOrbit: o.manaOrbit !== false,  // a mana por usar a orbitar a esfera
     orbParticles: o.orbParticles !== false,
     orbCrowd: o.orbCrowd === 'full' ? 'full' : 'auto',  // 3+ jogadores: esferas simplificadas (auto) ou sempre completas  // fluido de partículas com física; desligado = o líquido simplificado, por shader
     orbGrain: o.orbGrain === 'fx' ? 'fx' : 'real',

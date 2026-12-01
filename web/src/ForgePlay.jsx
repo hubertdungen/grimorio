@@ -128,6 +128,8 @@ export function FCard({ c, data, onClick, h, cls = '', big, flip, from, tag }) {
 // a mana da reserva: uma mini-esfera 3D com o fluido da cor (o mesmo motor das esferas da vida: luz dourada, água,
 // pântano, lava, verde pastoso, metal), que chapinha quando a mana entra ou aumenta; sem WebGL, o botão redondo de cor
 const MANA_W = { W: '1,0,0,0,0,0,0', U: '0,1,0,0,0,0,0', B: '0,0,1,0,0,0,0', R: '0,0,0,1,0,0,0', G: '0,0,0,0,1,0,0', C: '0,0,0,0,0,1,0' }
+// relógio: um tique por segundo nos últimos 5
+function ClockTick({ s }) { useEffect(() => { if (s) play('clock_tick') }, [s]); return null }
 function ManaOrb({ k, n, onClick, title }) {
   const ref = useRef(null), cv = useRef(null), phys = useRef({ vx: 0, vy: 0 })
   useEffect(() => {
@@ -758,7 +760,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     if (!st) return
     const top = st.stack?.[0], tc = top?.name && (lookup(data, top.name))
     const side = p => p && { life: p.life, poison: ctrs(p.counters).poison || 0, hand: p.hand?.length || 0, library: p.library || 0, gy: p.graveyard?.length || 0, ex: p.exile?.length || 0,
-      perms: new Map((p.battlefield || []).map(c => [c.id, { land: !!c.land, token: !!c.token, tapped: !!c.tapped, ctr: Object.values(c.counters || {}).reduce((n, x) => n + (+x || 0), 0) }])) }
+      perms: new Map((p.battlefield || []).map(c => [c.id, { ...(k => k && { n: c.name, ty: k.t, co: k.co ?? k.ci, pow: parseInt(k.pt) || 0 })(!c.hidden && lookup(data, c.name)), land: !!c.land, token: !!c.token, tapped: !!c.tapped, ctr: Object.values(c.counters || {}).reduce((n, x) => n + (+x || 0), 0) }])) }
     const snap = { turn: st.turn, active: st.active === me?.id ? 'a' : 'b', combat: /^COMBAT/.test(st.phase || ''), att: st.combat?.length || 0,
       blk: (st.combat || []).reduce((n, x) => n + (x.blockers?.length || 0), 0), stack: st.stack?.length || 0, stackBy: top?.by === me?.id ? 'a' : 'b', stackCol: tc?.co ?? tc?.ci,
       over: ended, won: iWon, sides: { a: side(me), b: side(opp) } }
@@ -1304,7 +1306,8 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   if (!st) return <div className="fp-wait">{err ? <p className="bad-t">{err}</p> : <p className="muted">{tx('O Forge está a abrir o jogo (uns 20 segundos)…')}</p>}</div>
   const myTurn = st.active === me?.id
   const clockLeft = clock ? Math.max(0, clock.until - (clock.now || Date.now())) : 0
-  const clockUi = clock && <div className={`fp-clock ${clock.stopped ? 'stopped' : ''} ${clockLeft < 3000 ? 'hurry' : ''}`} role="timer">
+  const clkS = clock && !clock.paused && clockLeft <= 5000 ? Math.ceil(clockLeft / 1000) : 0
+  const clockUi = clock && <div className={`fp-clock ${clock.stopped ? 'stopped' : ''} ${clockLeft < 3000 ? 'hurry' : ''}`} role="timer"><ClockTick s={clkS} />
     <i style={{ '--k': (clockLeft / clock.total).toFixed(3) }} />
     <span>{clock.paused === 'hold' ? tx('Relógio em pausa: estás a escolher uma carta') : clock.paused ? tx('Relógio em pausa: estás fora da mesa') : clock.stopped ? tx('A pensar: passa sozinho em {n} s', { n: Math.ceil(clockLeft / 1000) }) : tx('Passa sozinho em {n} s', { n: Math.ceil(clockLeft / 1000) })}</span>
     {!clock.stopped && <button type="button" className="fp-stop" onClick={stopClock} title={tx('Parar para pensar: mais {n} s para responder', { n: fpPrefs().clockExtra })}>⏸ {tx('Stop')} <kbd>{fpPrefs().clockKey.toUpperCase()}</kbd></button>}
@@ -1312,7 +1315,8 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const actP = players.find(p => p.id === st.active)
   const zs = multi ? sideById : undefined  // mesa de 3+: cada atacante sabe que lado ataca
   const bs = { sides: ['a', ...others.map(keyOf)], a: zoneOf(me || {}, st.combat, zs), ...Object.fromEntries(others.map(p => [keyOf(p), zoneOf(p, st.combat, zs)])),
-    active: myTurn ? 'a' : actP ? keyOf(actP) : 'b', i: s.seq, exact: true, dmg }
+    active: myTurn ? 'a' : actP ? keyOf(actP) : 'b', i: s.seq, exact: true, dmg, turn: st.turn, phase: st.phase }
+  for (const p of players) if (bs[keyOf(p)]) bs[keyOf(p)].mana = p.mana || {}  // a reserva exata: a mana em órbita (manaorbit.js)
   for (const x of planned) { const p = bs.a.perms.find(q => q.key === String(x.blk)); if (p && !p.blocking) Object.assign(p, { blocking: String(x.att), planned: true }) }
   bs.lost = s.ended && s.winner ? (s.winner === me?.name ? (multi ? null : 'b') : 'a') : null  // quem perdeu: a esfera dele rebenta (Hud)
   // como perdeu cada um (a causa do Forge) e o empate: a esfera rebenta à maneira (vida, veneno, moer, comandante, carta…)

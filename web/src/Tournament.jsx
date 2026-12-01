@@ -7,7 +7,7 @@ import { FORMATS, FORMAT, CASUAL_INFO, CASUAL_META, baseLife } from './formats.j
 import { coverOf, colorsOf, HUE } from './data.js'
 import { DeckArt } from './deckart.jsx'
 import { timeBody, clockL, onTimeL } from './gametime.jsx'
-import { MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
+import { MatchEnd, MatchRules, useRules, setRules, rulesBody, loopsOf, tieL, tieChip } from './tierules.jsx'
 import { Mana, Stars, TrophyStars, SrcFilter } from './ui.jsx'
 import Replay from './Board.jsx'
 import ForgeTable from './ForgePlay.jsx'
@@ -415,7 +415,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
       const { id } = await post('/api/tournaments', { name: name.trim() || suggested, type, format, casual, hold, cross, play_me: canPlayMe && playMe, champions: champs, podiums: pods, bo: boOf, third, rounds: R, seeding, team, ...timeBody(), ...rulesBody({ type, bo: boOf, casual, free, n }),
         ...(type === 'equipas' && { table, bal_fmt: mixF && tops.balFmt, bal_elo: tops.balElo, same_fmt: mixF && !table && tops.sameFmt }),
         players: players.map(({ src, ref, difficulty, cover, colors, me, name }) => ({ src, ref, difficulty, cover, colors, me, name })) })  // name: a mensagem de erro diz qual
-      onCreated(id)
+      play('tour_start'); onCreated(id)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
   const has = (s, id) => players.some(p => p.src === s && p.ref === id)
@@ -495,7 +495,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
               {type === 'equipas' && <Field className="full" label={tx('As equipas jogam')} hint={team !== 2 ? tx('À mesma mesa só com equipas de 2 (o Forge joga até 4 lugares).') : tx('Tabuleiro a tabuleiro: cada deck joga um contra um com o do outro lado. À mesma mesa: os dois decks de cada equipa jogam juntos contra os dois da outra, num só jogo a quatro — com a vida de cada um, ou em Two-Headed Giant (vida partilhada, 30 por equipa; veneno da equipa, 15 = derrota; a equipa que começa não compra no 1.º turno; a equipa perde junta).')}>
                 <Seg wide label={tx('As equipas jogam')} value={table} onChange={v => setTop('table', v)} opts={[['', tx('Tabuleiro a tabuleiro')], ['equipas', tx('2 contra 2 à mesma mesa'), undefined, team !== 2], ['2hg', tx('Two-Headed Giant (vida partilhada)'), undefined, team !== 2 || !!F.cmd]]} /></Field>}
             </div>
-            <MatchRules type={type} bo={boOf} casual={casual} fmt={format} free={free} online={(free || misto) && strict} />
+            <MatchRules type={type} bo={boOf} cmd={!!F.cmd && !casual} casual={casual} fmt={format} free={free} online={(free || misto) && strict} />
             {(type === 'elim' || type === 'equipas') && <div className="tg-tgls">
               {type === 'elim' && <Tgl on={third} set={setThird}>{tx('Jogo de 3.º lugar')}</Tgl>}
               {type === 'equipas' && <>
@@ -504,7 +504,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
                 {mixF && !table && <Tgl on={tops.sameFmt} set={v => setTop('sameFmt', v)} hint={tx('Em cada partida de equipas, os tabuleiros juntam decks do mesmo formato sempre que as duas equipas os tenham.')}>{tx('Decks do mesmo formato frente a frente, quando dá')}</Tgl>}
               </>}
             </div>}
-            <p className="small muted tg-note">{boOf === 3 && type !== 'mesas' ? `${tx('Bo3 com sideboard inteligente entre jogos, como no Laboratório (decks com sideboard, em formatos que o têm), e aprende com as trocas que já perderam.')} ` : ''}{!rulesBody({ type, bo: boOf }).tie && tx('Empates na eliminação repetem o jogo (até 2 vezes); depois passa o melhor seed. Jogos em que o Forge falha repetem-se.')}</p>
+            <p className="small muted tg-note">{boOf > 1 && rules.side && type !== 'mesas' ? `${tx('Sideboard inteligente entre jogos, como no Laboratório (decks com sideboard, em formatos que o têm), e aprende com as trocas que já perderam.')} ` : ''}{!rulesBody({ type, bo: boOf }).tie && tx('Empates na eliminação repetem o jogo (até 2 vezes); depois passa o melhor seed. Jogos em que o Forge falha repetem-se.')}</p>
           </section>
 
           {/* 2. decks */}
@@ -1080,7 +1080,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
     const waiting = stick?.mid === watch.mid
     const nextBtn = sameNext ? <button onClick={() => { setStick(null); openGame(sameNext) }}>⏭ {tx('Jogo seguinte desta partida')}</button>
       : matchOn ? <button className={waiting ? 'on' : ''} onClick={() => setStick(waiting ? null : { mid: watch.mid, gid: watch.gid })} title={tx('Abre sozinho o próximo jogo desta partida quando acabar')}>{waiting ? `⏳ ${tx('À espera do jogo seguinte…')}` : `⏭ ${tx('Ver o jogo seguinte desta partida')}`}</button> : null
-    return <>{slot ? createPortal(<><button onClick={() => setWatch(null)}>{tx('← Voltar ao torneio')}</button>{nextBtn}</>, slot) : nextBtn && <div className="row-btns">{nextBtn}</div>}<Replay key={watch.gid} data={data} game={watch.game} deckName={watch.deckName} pov={watch.pov} track bets={myBets} owns={Object.fromEntries((watch.seats || []).map((i, k) => ['abcd'[k], ownOf(P[i], deckOwn)]))} bots={Object.fromEntries((watch.seats || []).map((i, k) => { const d = DIFF_INFO[P[i]?.difficulty]; return ['abcd'[k], d && { label: d.label, title: tx('Bot do Forge: {d} — {r}', { d: d.label, r: d.resumo }) }] }).filter(x => x[1]))} score={watch.score} formats={watch.formats} onBack={slot ? null : () => setWatch(null)} backLabel={tx('← Voltar ao torneio')}
+    return <>{slot ? createPortal(<><button onClick={() => setWatch(null)}>{tx('← Voltar ao torneio')}</button>{nextBtn}</>, slot) : nextBtn && <div className="row-btns">{nextBtn}</div>}<Replay key={watch.gid} data={data} game={watch.game} after={(wm => wm?.st === 'done' && wm.b !== 'P' && (t.bo > 1 || wm.tie || t.tie) && Math.max(...wm.g.map(x => x.id)) === watch.gid ? <MatchEnd m={wm} st={t} names={P.map(p => p?.name)} /> : null)(t.matches.find(x => x.id === watch.mid))} deckName={watch.deckName} pov={watch.pov} track bets={myBets} owns={Object.fromEntries((watch.seats || []).map((i, k) => ['abcd'[k], ownOf(P[i], deckOwn)]))} bots={Object.fromEntries((watch.seats || []).map((i, k) => { const d = DIFF_INFO[P[i]?.difficulty]; return ['abcd'[k], d && { label: d.label, title: tx('Bot do Forge: {d} — {r}', { d: d.label, r: d.resumo }) }] }).filter(x => x[1]))} score={watch.score} formats={watch.formats} onBack={slot ? null : () => setWatch(null)} backLabel={tx('← Voltar ao torneio')}
       live={going && follow && i >= 0 && i === fl.length - 1} speed0={pause.speed} onSpeed={v => setPausePref({ ...pause, speed: v })} hands={pause.hands || 'ambas'} onHands={h => setPausePref({ ...pause, hands: h })}
       next={follow && i >= 0 ? { has: !!nx, go: () => nx && openGame(nx.x, nx.away), secs: pause.secs, auto: pause.auto } : null} /></>
   }
@@ -1130,6 +1130,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
           <span className="tl-chip"><b>{TYPES[t.type]?.[0]}</b></span>
           <span className="tl-chip">{t.casual ? tx('casual, regras de {f}', { f: FORMAT[t.format]?.name || t.format }) : FORMAT[t.format]?.name || t.format}</span>
           {t.tie && <span className="tl-chip" title={tx('Se a partida acabar empatada')}>{tieL(t.tie)}</span>}
+          {t.noside && <span className="tl-chip">{tx('sem sideboard')}</span>}
           {t.life > 0 && <span className="tl-chip" title={tx('Vida inicial')}>♥ {t.life}</span>}
           {t.clock > 0 && <span className="tl-chip" title={onTimeL(t.on_time || 'auto')}>⏱ {clockL(t.clock)}</span>}
           <span className="tl-chip">{t.type === 'mesas' ? tx('um jogo por mesa') : `Bo${t.bo}`}</span>
@@ -1261,7 +1262,7 @@ function useBets(tid, t) {
     setB(x)
   }
   useEffect(() => { if (sig) j(`/api/tournaments/${tid}/bets`).then(take).catch(() => {}) }, [tid, sig])
-  const place = body => post(`/api/tournaments/${tid}/bets`, body).then(take)
+  const place = body => post(`/api/tournaments/${tid}/bets`, body).then(x => { play('bet'); return take(x) })
   return { b, won, place }
 }
 

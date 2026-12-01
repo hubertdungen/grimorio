@@ -1,14 +1,19 @@
-// Efeitos sonoros procedimentais (Web Audio): nada de ficheiros, nada de licenças, cada som é sintetizado na hora
-// com osciladores, ruído filtrado e envelopes. Liga-se à repetição do tabuleiro por playEvent(ev, s, data, {speed}).
+// Efeitos sonoros. O banco (sndbank.js + public/snd/*.bin, feito por build/sound/make.mjs: gravações CC0 misturadas com
+// síntese, nada de terceiros a pagar) tem várias versões de cada som, escolhidas pelo contexto: cor da mana, tipo de terreno,
+// de criatura, tamanho do dano… Cada ficheiro só se descarrega quando é preciso; até lá (ou em Definições › Som ›
+// Clássicos) soa a versão sintetizada na hora com Web Audio (as receitas R em baixo).
+// Liga-se à repetição do tabuleiro por playEvent(ev, s, data, {speed}).
 //
 // Preferências em localStorage 'grimorio.sfx' = {on, vol}. Por omissão: ligado a 0,5 — com a curva vol² é metade do
 // ganho máximo: discreto ao lado de música ou de um vídeo, mas ouve-se; desliga-se num toque.
 // O AudioContext só nasce depois do primeiro gesto do utilizador (os browsers bloqueiam o autoplay); até lá, play()
 // não faz nada. Fora do browser (node, SSR) tudo é no-op.
 
+import { bank, v as BANK_V } from './sndbank.js'
+
 const KEY = 'grimorio.sfx'
 const HAS = typeof window !== 'undefined'
-let cfg = { on: true, vol: 0.5, g: {} }  // g: volume de cada grupo (0 = calado), Definições › Som
+let cfg = { on: true, vol: 0.5, g: {}, off: {}, pack: 'new' }  // off: sons calados um a um; pack: 'new' (gravações) | 'old' (sintetizados); g: volume de cada grupo (0 = calado), Definições › Som
 try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(KEY)) } } catch { /* sem armazenamento */ }
 let ctx = null, master = null
 
@@ -218,6 +223,7 @@ const R = {
   },
 }
 export const kinds = Object.keys(R)
+export const allKinds = [...new Set([...Object.keys(bank), ...kinds])]
 
 // ---------- cadeia de saída e contexto ----------
 // volume (curva vol², ×2 de ganho) → passa-baixo (tira o agudo que cansa) → compressor/limitador → saída;
@@ -231,7 +237,7 @@ function room(c, secs = 1.1) {
 function chain(c, vol) {
   const g = c.createGain(), lp = c.createBiquadFilter(), comp = c.createDynamicsCompressor(), rev = c.createConvolver(), send = c.createGain()
   g.gain.value = amp(vol)
-  lp.type = 'lowpass'; lp.frequency.value = 9000
+  lp.type = 'lowpass'; lp.frequency.value = 15000
   comp.threshold.value = -14; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.15
   g.connect(lp).connect(comp).connect(c.destination)
   rev.buffer = room(c); send.gain.value = 0.22
@@ -277,10 +283,92 @@ function voice(c, dest, side) {  // panorâmica por jogador; liga ao seco e à s
   return v
 }
 
-// play('damage', {amount: 3, side: 'b'}); opts: amount, colour ('R', 'WU'…), type (linha de tipo), side ('a'…'d')
+// ---------- banco de sons ----------
+const clips = {}  // som → {st: 'load'|'ok'|'bad', b: [AudioBuffer], lead: [s], last}
+function loadClip(kind, then) {
+  const c = ensure(), x = clips[kind]
+  if (!c || !bank[kind] || typeof fetch === 'undefined') return
+  if (x) { if (then && x.st === 'load') x.then = then; return }
+  const n = clips[kind] = { st: 'load', b: [], lead: [], last: -1, then }
+  fetch(`${import.meta.env?.BASE_URL || '/'}snd/${kind}.bin?v=${BANK_V}`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() })
+    .then(ab => Promise.all(bank[kind].map(([o, l]) => c.decodeAudioData(ab.slice(o, o + l)))))
+    .then(bs => {
+      n.b = bs
+      n.lead = bs.map(b => { const d = b.getChannelData(0); let i = 0; while (i < d.length && i < 4000 && Math.abs(d[i]) < 0.004) i++; return Math.max(0, i - 40) / b.sampleRate })  // o silêncio que o mp3 põe no início
+      n.st = 'ok'; n.then?.(); n.then = null
+    }).catch(() => { n.st = 'bad'; setTimeout(() => delete clips[kind], 60000) })
+}
+// os mais usados, um a um, com o browser desocupado
+const WARM = ['draw', 'tap', 'land', 'resolve', 'damage', 'attack', 'ui_click', 'ui_tab', 'trigger', 'turn', 'turn_me', 'etb_creature', 'block', 'deck_add', 'counters', 'combat', 'mana_in']
+let warmed = false
+function warm() {
+  if (warmed || cfg.pack === 'old') return
+  warmed = true
+  const q = WARM.filter(k => bank[k]), next = () => { const k = q.shift(); if (k) { loadClip(k); setTimeout(next, 350) } }
+  setTimeout(next, 1200)
+}
+function playClip(kind, { gain = 1, side, dest, rate = 1, when = 0 } = {}) {
+  const n = clips[kind], c = ctx
+  if (n?.st !== 'ok' || !c) return false
+  let k = Math.floor(Math.random() * n.b.length)
+  if (n.b.length > 1 && k === n.last) k = (k + 1) % n.b.length  // nunca a mesma versão duas vezes seguidas
+  n.last = k
+  const src = c.createBufferSource(), v = c.createGain()
+  src.buffer = n.b[k]; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06)
+  v.gain.value = gain * (0.92 + Math.random() * 0.14)
+  let out = v
+  if (side && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = PAN[side] ?? 0; v.connect(p); out = p }
+  src.connect(v); out.connect(dest)
+  src.start(c.currentTime + when, n.lead[k])
+  return true
+}
+// ---------- que sons, conforme o contexto: [[som, ganho, atraso], …] ----------
+const VOICES = [
+  [/\bEldrazi\b/, 'v_eldrazi'], [/\bDragon|Wyvern|Drake\b/, 'v_dragon'], [/\bDinosaur\b/, 'v_dino'], [/\b(Angel|Archon)\b/, 'v_angel'], [/\b(Demon|Devil|Horror|Nightmare|Imp)\b/, 'v_demon'],
+  [/\b(Kraken|Leviathan|Octopus|Whale|Serpent|Squid|Hippo|Turtle)\b/, 'v_sea'], [/\b(Merfolk|Fish|Frog|Crab|Shark|Siren)\b/, 'v_merfolk'], [/\b(Zombie|Skeleton|Mutant)\b/, 'v_zombie'], [/\b(Spirit|Specter|Wraith|Shade|Illusion|Ghost)\b/, 'v_spirit'],
+  [/\b(Vampire|Bat)\b/, 'v_vampire'], [/\b(Giant|Troll|Ogre|Cyclops|Golem|Titan)\b/, 'v_giant'], [/\b(Goblin|Orc|Kobold|Minotaur|Barbarian|Berserker)\b/, 'v_goblin'], [/\b(Insect|Spider|Scorpion|Worm|Wurm|Sliver|Snake)\b/, 'v_bug'], [/\b(Ooze|Slug|Fungus|Saproling)\b/, 'v_slime'],
+  [/\b(Wolf|Werewolf|Dog|Hound|Fox|Jackal)\b/, 'v_wolf'], [/\b(Cat|Leonin)\b/, 'v_cat'], [/\b(Rat|Squirrel|Mouse|Rabbit|Otter|Raccoon|Weasel|Badger)\b/, 'v_rat'], [/\b(Bird|Phoenix|Griffin|Pegasus|Sphinx|Faerie|Hippogriff)\b/, 'v_bird'], [/\b(Horse|Unicorn|Elk|Goat|Ox|Sheep|Camel)\b/, 'v_horse'],
+  [/\b(Treefolk|Plant|Dryad)\b/, 'v_plant'], [/\b(Beast|Bear|Boar|Hydra|Lizard|Crocodile|Ape|Elephant|Rhino|Hellion|Kavu|Baloth)\b/, 'v_beast'], [/\bElemental\b/, 'v_elemental'], [/\b(Construct|Robot|Thopter|Servo|Myr|Juggernaut|Assembly-Worker|Autobot|Transformer)\b/, 'v_machine'],
+  [/\bPirate\b/, 'v_pirate'], [/\b(Dwarf|Artificer|Smith)\b/, 'v_dwarf'], [/\bKnight\b/, 'v_knight'], [/\b(Soldier|Warrior|Samurai|Ninja|Assassin|Mercenary|Rogue)\b/, 'v_soldier'], [/\b(Elf|Druid|Ranger|Scout|Archer)\b/, 'v_elf'], [/\b(Wizard|Shaman|Cleric|Warlock|Sorcerer|Advisor)\b/, 'v_wizard'], [/\bHuman\b/, 'v_human'],
+]
+export const voiceOf = t => VOICES.find(([re]) => re.test(String(t || '').split('—')[1] || ''))?.[1] || null
+const colOne = co => { const c = String(co || '').replace(/[^WUBRG]/g, ''); return c.length > 1 ? 'M' : c || 'C' }
+const LANDT = [[/\bPlains\b/, 'W'], [/\bIsland\b/, 'U'], [/\bSwamp\b/, 'B'], [/\bMountain\b/, 'R'], [/\bForest\b/, 'G']]
+function etb(o) {
+  const t = o.type || ''
+  if (/Land/.test(t)) return pickSounds('land', o)
+  if (/Planeswalker/.test(t)) return [['etb_planeswalker', 1]]
+  if (/Battle/.test(t)) return [['etb_battle', 1]]
+  if (/Creature/.test(t)) { const v = voiceOf(t); return [[o.pow >= 5 ? 'etb_big' : 'etb_creature', 0.85], ...(v ? [[v, 0.8, 0.12]] : [])] }
+  if (/Vehicle/.test(t)) return [['etb_vehicle', 1]]
+  if (/Enchantment/.test(t)) return [['etb_enchantment', 1]]
+  if (/Artifact/.test(t)) return [['etb_artifact', 1]]
+  return null
+}
+export function pickSounds(kind, o = {}) {
+  const t = o.type || '', n = Math.abs(o.amount || 0)
+  switch (kind) {
+    case 'land': { const b = LANDT.filter(([re]) => re.test(t)).map(x => x[1]), c = b[0] || (colOne(o.colour) in { W: 1, U: 1, B: 1, R: 1, G: 1 } ? colOne(o.colour) : null); return [[c ? `land_${c}` : 'land', 1]] }
+    case 'cast': return [[`cast_${colOne(o.colour)}`, 1], ...(/Instant/.test(t) ? [['spell_instant', 0.6, 0.04]] : /Sorcery/.test(t) ? [['spell_sorcery', 0.55, 0.04]] : [])]
+    case 'resolve': return etb(o) || [['resolve', 1]]
+    case 'etb': return etb(o) || [['resolve', 0.8]]
+    case 'damage': return [[n >= 10 ? 'damage_huge' : n >= 6 ? 'damage_big' : n >= 3 ? 'damage_mid' : 'damage', 1], ...(o.burn ? [['burn', 0.9]] : [])]
+    case 'token': return [[/Treasure|Gold|Coin/i.test(o.name || '') ? 'treasure' : /Food/i.test(o.name || '') ? 'food' : /Clue|Map\b/i.test(o.name || '') ? 'clue' : /Blood/i.test(o.name || '') ? 'blood' : 'token', 1], ...((v => (v ? [[v, 0.45, 0.1]] : []))(voiceOf(t)))]
+    case 'counters': return [[(o.amount ?? 1) < 0 ? 'counters_minus' : 'counters', 1]]
+    case 'turn': return [[o.side === 'a' ? 'turn_me' : 'turn', 1]]
+    case 'draw': return [[n >= 3 ? 'draw_many' : 'draw', 1]]
+    case 'slab': return [[o.amount === 1 ? 'slab_win' : 'slab', 1]]
+    case 'destroy': return [[/Creature/.test(t) ? 'die_creature' : /Land/.test(t) ? 'destroy_land' : /Artifact/.test(t) ? 'destroy_artifact' : /Enchantment/.test(t) ? 'destroy_enchantment' : 'destroy', 1]]
+    case 'search': return [['shuffle', 1]]
+    default: return [[kind, 1]]
+  }
+}
+
+// play('damage', {amount: 3, side: 'b'}); opts: amount, colour ('R', 'WU'…), type (linha de tipo), name, pow, burn, side ('a'…'d')
 export function play(kind, opts = {}) {
-  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1
-  if (!fn || gv <= 0) return false  // esse tipo de som está calado
+  const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? GDEF[groupOf(kind)] ?? 1
+  const list = cfg.pack === 'old' ? [] : pickSounds(kind, opts).filter(([k]) => bank[k])
+  if (gv <= 0 || cfg.off?.[kind] || (!fn && !list.length)) return false  // esse tipo de som está calado
   const c = ensure()
   if (!c || c.state !== 'running') return false  // suspenso: não se acumula para soar tudo de uma vez depois
   if (!admit(kind, performance.now())) return false
@@ -290,9 +378,28 @@ export function play(kind, opts = {}) {
       dest = c.createGain(); dest.gain.value = gv; dest.connect(master)
       if (master.send) { dest.send = c.createGain(); dest.send.gain.value = gv; dest.send.connect(master.send) }
     }
-    fn(c, voice(c, dest, opts.side), c.currentTime + 0.005, opts)
+    if (list.length) {
+      warm()
+      const go = ([k, g, d]) => { if (!cfg.off?.[k] && (cfg.g?.[groupOf(k)] ?? 1) > 0) playClip(k, { gain: g * (groupOf(k) === groupOf(kind) ? 1 : cfg.g?.[groupOf(k)] ?? 1), side: opts.side, dest, when: d || 0 }) }
+      const main = list[0], t0 = performance.now()
+      for (const x of list) {
+        if (clips[x[0]]?.st === 'ok') { go(x); continue }
+        loadClip(x[0], () => { if (performance.now() - t0 < 400) go(x) })  // a 1.ª vez: ainda vai a tempo se chegar depressa
+      }
+      if (clips[main[0]]?.st === 'ok' || (!fn && clips[main[0]]?.st === 'load')) return true
+      if (!fn) return false
+    }
+    if (fn) fn(c, voice(c, dest, opts.side), c.currentTime + 0.005, opts)  // sem banco (ainda): a versão sintetizada
   } catch { return false }
   return true
+}
+// Definições › Som: ouvir um som do banco, sem o limite de ritmo
+export function preview(kind) {
+  const c = ensure()
+  if (!c) return
+  c.resume?.()
+  if (!bank[kind]) { const fn = R[kind]; if (fn) fn(c, voice(c, master), c.currentTime + 0.01, { amount: 3 }); return }
+  if (clips[kind]?.st === 'ok') playClip(kind, { dest: master }); else loadClip(kind, () => playClip(kind, { dest: master }))
 }
 
 // ---------- eventos do tabuleiro ----------
@@ -308,21 +415,21 @@ export function playEvent(ev, s, data, { speed = 1 } = {}) {
   prevEv = ev
   if (!ev || !cfg.on || (speed >= 4 && MINOR.has(ev.k))) return false
   const side = ev.p, card = ev.card && data?.byName?.get(ev.card)
-  const o = { side, colour: card?.co ?? card?.ci, type: card?.t?.split(' // ')[0] }
+  const o = { side, colour: card?.co ?? card?.ci, type: card?.t?.split(' // ')[0], name: ev.card, pow: parseInt(card?.pt) || 0 }
   switch (ev.k) {
     case 'turn': return play('turn', { side })
     case 'phase': return ev.ph === 'combat' && play('combat', { side })
     case 'mulligan': return ev.card !== 'kept' && play('mulligan', { side })
     case 'cast': return play('cast', o)
     case 'resolve': return play('resolve', o)
-    case 'damage': return play('damage', { amount: ev.n, side: ev.target in PAN ? ev.target : side })
+    case 'damage': return play('damage', { amount: ev.n, side: ev.target in PAN ? ev.target : side, burn: !ev.combat && /R/.test(o.colour || '') })
     case 'life': {
       const d = s?.fx?.life?.d ?? 0
       if (d > 0) return play('lifegain', { side })
       // a perda logo a seguir ao dano no mesmo jogador já soou como dano
       return d < 0 && !(last && (last.k === 'damage' || last.k === 'poison') && last.target === side) && play('lifeloss', { side })
     }
-    case 'token': return play('token', { amount: ev.n || 1, side })
+    case 'token': return play('token', { amount: ev.n || 1, side, name: ev.card, type: o.type })
     case 'counters': return play('counters', { amount: ev.n, side })
     case 'draw': return play('draw', { amount: ev.n || 1, side })
     case 'mill': return play('mill', { amount: ev.n || 1, side })
@@ -358,13 +465,14 @@ export function diffSounds(a, b) {
     let gone = 0, tapped = 0, untapped = 0, ctr = 0
     for (const [id, p] of y.perms) {
       const q = x.perms.get(id)
-      if (!q) { if (p.token) play('token', { side }); else if (p.land) play('land', { side }); continue }
+      if (!q) { if (p.token) play('token', p.ty ? { side, name: p.n, type: p.ty } : { side }); else if (p.land) play('land', p.ty ? { side, type: p.ty, colour: p.co } : { side }); else if (p.ty) play('etb', { side, type: p.ty, colour: p.co, pow: p.pow }); continue }
       if (p.tapped && !q.tapped) tapped++
       if (!p.tapped && q.tapped) untapped++
       if (p.ctr !== q.ctr) ctr++
     }
-    for (const id of x.perms.keys()) if (!y.perms.has(id)) gone++
-    if (gone) play(y.ex > x.ex ? 'exile' : y.hand > x.hand ? 'bounce' : 'destroy', { side })
+    let dead = null
+    for (const [id, q] of x.perms) if (!y.perms.has(id)) { gone++; dead ||= q.ty }
+    if (gone) play(y.ex > x.ex ? 'exile' : y.hand > x.hand ? 'bounce' : 'destroy', dead ? { side, type: dead } : { side })
     if (tapped) play('tap', { side }); else if (untapped > 1) play('untap', { side })
     if (ctr) play('counters', { amount: ctr, side })
     if (y.life > x.life) play('lifegain', { side }); else if (y.life < x.life) play('damage', { amount: x.life - y.life, side })
@@ -413,18 +521,37 @@ export function playFreeLog(e, side, isLand) {
   }
 }
 
+// ---------- interface: botões, separadores, interruptores (um só ouvinte; na mesa os botões têm os sons do jogo) ----------
+if (HAS) document.addEventListener('click', e => {
+  if (!e.isTrusted || !cfg.on || cfg.pack === 'old') return
+  const el = e.target.closest?.('button, summary, a[href], [role=tab], [role=radio], [role=switch], label.chk, input[type=checkbox], input[type=radio]')
+  if (!el || el.disabled || el.closest('.fp-stage, .ml-table, .dice-tray')) return
+  const t0 = performance.now(), sw = el.matches('[role=switch]') ? el : el.matches('label.chk') ? el.querySelector('input') : el.matches('input[type=checkbox]') ? el : null
+  if (el.matches('label.chk') && e.target.tagName !== 'INPUT') return  // o clique na etiqueta chega outra vez pelo campo
+  setTimeout(() => {
+    if ((recent.at(-1) || 0) > t0 - 5) return  // o próprio botão já tocou o som dele
+    const on = sw ? (sw.checked ?? sw.getAttribute('aria-checked') === 'true') : null
+    play(sw ? (on ? 'ui_on' : 'ui_off') : el.matches('[role=tab], [role=radio], .seg button, input[type=radio]') ? 'ui_tab' : el.matches('summary') ? 'ui_open' : /^(✕|×|✖)$/.test((el.textContent || '').trim()) ? 'ui_close' : 'ui_click')
+  }, 30)
+}, { passive: true })
+
 // ---------- preferências ----------
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)) } catch { /* sem armazenamento */ } }
 // grupos de sons (cada um com volume e calar, Definições › Som)
-export const SOUND_GROUPS = ['mesa', 'combate', 'esfera', 'dados', 'fim']
+export const SOUND_GROUPS = ['mesa', 'combate', 'vozes', 'esfera', 'dados', 'fim', 'ui']
+const GDEF = { ui: 0.6, vozes: 0.85 }  // volume de origem dos grupos que não vêm a 100%
+export const groupDefault = g => GDEF[g] ?? 1
 const GROUP_OF = {
   combate: ['attack', 'block', 'damage', 'combat', 'destroy', 'exile', 'bounce', 'counter', 'countered', 'lifeloss', 'lifegain', 'poison', 'goad', 'eliminated'],
   dados: ['dice', 'diceHit', 'coin', 'tick'],
-  fim: ['slab', 'win', 'loss', 'tie', 'match', 'champion', 'crown'],
+  fim: ['slab', 'trophy', 'tour_start', 'win', 'loss', 'tie', 'match', 'champion', 'crown'],
 }
-export const groupOf = kind => (/^(orb|atk_)/.test(kind) ? 'esfera' : Object.keys(GROUP_OF).find(g => GROUP_OF[g].includes(kind)) || 'mesa')
+export const groupOf = kind => (/^(orb|atk_|mana_)/.test(kind) ? 'esfera' : /^v_/.test(kind) ? 'vozes' : /^(ui_|deck_|clock_|zoom$|click$|msg$|join$|leave$|coins$|bet$|your_turn$)/.test(kind) ? 'ui'
+  : Object.keys(GROUP_OF).find(g => GROUP_OF[g].includes(kind) || GROUP_OF[g].includes(kind.split('_')[0])) || 'mesa')
 export function setGroupVolume(g, v) { cfg = { ...cfg, g: { ...(cfg.g || {}), [g]: Math.max(0, Math.min(1, +v || 0)) } }; save() }
-export const getSettings = () => ({ ...cfg, g: { ...(cfg.g || {}) } })
+export const getSettings = () => ({ ...cfg, g: { ...(cfg.g || {}) }, off: { ...(cfg.off || {}) } })
+export function setMuted(kind, off) { const o = { ...(cfg.off || {}) }; if (off) o[kind] = 1; else delete o[kind]; cfg = { ...cfg, off: o }; save() }
+export function setPack(p) { cfg = { ...cfg, pack: p === 'old' ? 'old' : 'new' }; save() }
 export function setEnabled(on) {
   cfg.on = !!on; save()
   if (!ctx) { if (on) ensure(); return }

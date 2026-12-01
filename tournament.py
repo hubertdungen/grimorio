@@ -676,7 +676,7 @@ def apply_swaps(deck, swaps):
 
 def side_ok(st, i):
     f = st["players"][i]["format"]
-    return st["bo"] > 1 and bool(st["decks"][i].get("side")) and sim.GAME_TYPE.get(f, "Constructed") == "Constructed" and f != "limited"
+    return st["bo"] > 1 and not st.get("noside") and bool(st["decks"][i].get("side")) and sim.GAME_TYPE.get(f, "Constructed") == "Constructed" and f != "limited"
 
 
 def lost_with(con, tid, owner, st, i, j):
@@ -911,6 +911,8 @@ def create(owner, d):
             st["play_me"] = True
         if d.get("tie") in TIES and t != "mesas" and not (d["tie"] == "clock" and bo == 1):  # o contra-relógio pede mais de um jogo
             st["tie"] = d["tie"]
+        if d.get("noside") and bo > 1:  # série sem sideboard entre jogos (bots e pessoas)
+            st["noside"] = True
         if casual and d.get("life") in sim.LIVES:
             st["life"] = d["life"]
         if t == "rei" and loops:
@@ -1622,7 +1624,7 @@ def side_pick(st, m, who, deck=None):
     a nova divisão, que tem de ser a mesma pilha de cartas; vale para o resto da partida."""
     h = next(i for i in m["p"] if ctl(st, i) == who)
     base, key = st["decks"][h], f"{m['id']}:{who}"
-    if st["bo"] < 2 or not m["g"] or not base.get("side"):
+    if st["bo"] < 2 or st.get("noside") or not m["g"] or not base.get("side"):
         return None
     if deck is None:
         return {"deck": (st.get("hsb") or {}).get(key) or {"main": base["main"], "side": base["side"]}, "base": {"main": base["main"], "side": base["side"]}}
@@ -1647,7 +1649,7 @@ def open_table(con, owner, st, m, name="", prev=None):
     if prev and (ls := freetable.lists(con, prev)):
         hsb[key] = ls
     ch = chooser(m, list(m["p"])) if len(m["p"]) == 2 else None  # série a dois: começa quem perdeu o jogo anterior
-    m["table"] = freetable.create(con, owner, f"{name} · {m['id']}"[:80], seats, side=len(m["g"]) + 1 if st["bo"] > 1 and m["g"] else 0, prev=prev, was=hsb.get(key),
+    m["table"] = freetable.create(con, owner, f"{name} · {m['id']}"[:80], seats, side=len(m["g"]) + 1 if st["bo"] > 1 and not st.get("noside") and m["g"] else 0, prev=prev, was=hsb.get(key),
                                   **({"first": "ab".index(ch)} if ch else {}))
     m["seats"] = list(m["p"])  # (os «prontos» ficam: quem estava pronto vai direto à mesa)
 
@@ -1946,6 +1948,8 @@ def selfcheck():
     assert m["win"] == m["p"][0] and m["tie"] == {"r": "life", "v": [20, 4]}, m
     assert rate_rules(st, m, m["g"]) == ([1.0, 1.0], [1.0, 0.3]), rate_rules(st, m, m["g"])
     assert tie_series("life", 2, [(0, 9, [5, 0]), (1, 9, [0, 5])])[1]["win"] is None  # vidas iguais: empate
+    sd = {"bo": 2, "players": [{"format": "modern"}], "decks": [{"side": {"Opt": 1}}]}
+    assert side_ok(sd, 0) and not side_ok({**sd, "noside": True}, 0) and not side_ok({**sd, "bo": 1}, 0)  # Bo2 também tem sideboard, se não for desligado
     st, m = tie_series("clock", 2, [(0, 12, [1, 0]), (1, 7, [0, 1])])
     assert m["win"] == m["p"][1] and m["tie"]["v"] == [6, 4], m
     st, m = tie_series("clock", 3, [(0, 8, [1, 0]), (1, 10, [0, 1])])

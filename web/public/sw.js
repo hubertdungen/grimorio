@@ -2,8 +2,8 @@
 const CACHE = 'grimorio-v1'
 // quantos ficheiros de cada tipo ficam guardados: os das builds antigas (/assets/ com outro hash) e as imagens das cartas
 // já vistas acumulavam-se para sempre no telemóvel; saem os mais antigos (as chaves vêm pela ordem em que entraram)
-const MAX = { assets: 160, img: 800 }
-const kind = u => (u.includes('/assets/') ? 'assets' : /\/(sf|ext|arts|covers|avatars)\//.test(u) ? 'img' : '')
+const MAX = { assets: 160, img: 800, snd: 260 }
+const kind = u => (u.includes('/assets/') ? 'assets' : u.includes('/snd/') ? 'snd' : /\/(sf|ext|arts|covers|avatars)\//.test(u) ? 'img' : '')
 const trim = async x => {
   const ks = await x.keys()
   for (const [k, n] of Object.entries(MAX)) {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return
   // ficheiros com hash: nunca mudam
-  if (url.pathname.includes('/assets/')) {
+  if (url.pathname.includes('/assets/') || url.pathname.includes('/snd/')) {  // os sons levam ?v= da versão do banco
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { keep(req, r); return r })))
     return
   }

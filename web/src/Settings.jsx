@@ -13,7 +13,7 @@ import { GameTime } from './gametime.jsx'
 import { LangPick, ProfileManage } from './Profiles.jsx'
 import { MyAvatar } from './avatar.jsx'
 import { getStarLayers, setStarLayers, useColors, setColors, COLORS0 } from './ui.jsx'
-import { getSettings, setEnabled, setVolume, play, setGroupVolume, SOUND_GROUPS } from './sfx.js'
+import { getSettings, setEnabled, setVolume, play, setGroupVolume, SOUND_GROUPS, groupDefault, groupOf, allKinds, preview, setMuted, setPack } from './sfx.js'
 import { NextMode, HighlightMine } from './Tournament.jsx'
 import Friends from './Friends.jsx'
 import { DataPlace } from './Storage.jsx'
@@ -174,6 +174,7 @@ function TableKeys() {
           <option value="all">{tx('Tudo à vista')}</option>
         </select>
         <small className="muted">{{ auto: tx('Gavetas no telemóvel e no tablet ao alto (e no telemóvel deitado); todos à vista no tablet deitado e no computador.'), drawers: tx('Gavetas: jogas como num 1 contra 1; a gaveta de cima troca de adversário e a de baixo mostra o parceiro.'), all: tx('Todos os jogadores à vista ao mesmo tempo, como antes.') }[p.multi]}</small></label>
+      <label className="chk"><input type="checkbox" checked={p.manaOrbit} onChange={e => save({ manaOrbit: e.target.checked })} /> {tx('Mana por usar a orbitar a esfera da vida (usada, junta-se à esfera; perdida, rebenta)')}</label>
       <label className="chk"><input type="checkbox" checked={p.teamOrb} onChange={e => save({ teamOrb: e.target.checked })} /> {tx('Two-Headed Giant nas gavetas: uma esfera da equipa, maior, a meio da mesa (desligado: uma esfera em cada lado, como antes)')}</label>
       <label className="fmt"><span>{tx('Tamanho das cartas na mesa')}</span>
         <select value={p.cardPx} onChange={e => save({ cardPx: +e.target.value })}>
@@ -241,8 +242,8 @@ function ScreenAwake() {
   )
 }
 
-const GROUP_NAME = { mesa: tx('Cartas e mesa'), combate: tx('Combate e vida'), esfera: tx('Esfera da vida (golpes, coração…)'), dados: tx('Dados e moeda'), fim: tx('Fim do jogo') }
-const GROUP_DEMO = { mesa: 'land', combate: 'attack', esfera: 'orbHeart', dados: 'dice', fim: 'win' }
+const GROUP_NAME = { mesa: tx('Cartas e mesa'), combate: tx('Combate e vida'), esfera: tx('Esfera da vida (golpes, coração…)'), dados: tx('Dados e moeda'), fim: tx('Fim do jogo'), vozes: tx('Vozes das criaturas'), ui: tx('Interface (botões, avisos)') }
+const GROUP_DEMO = { mesa: 'land', combate: 'attack', esfera: 'orbHeart', dados: 'dice', fim: 'win', vozes: 'v_dragon', ui: 'ui_ok' }
 function Sound() {
   const [s, setS] = useState(getSettings)
   return (
@@ -252,11 +253,17 @@ function Sound() {
         <input type="range" min={0} max={100} value={Math.round(s.vol * 100)} disabled={!s.on}
           onChange={e => { setVolume(e.target.value / 100); setS(getSettings()) }} onPointerUp={() => play('click')} onKeyUp={() => play('click')} /></label>
       {/* cada tipo de som com o seu volume (0 = calado) e um botão para o ouvir */}
-      {SOUND_GROUPS.map(g => { const v = s.g?.[g] ?? 1; return (
+      {SOUND_GROUPS.map(g => { const v = s.g?.[g] ?? groupDefault(g); return (
         <label key={g} className="sl sl-group"><span>{GROUP_NAME[g]} <b>{v > 0 ? `${Math.round(v * 100)}%` : tx('calado')}</b></span>
           <input type="range" min={0} max={100} value={Math.round(v * 100)} disabled={!s.on} onChange={e => { setGroupVolume(g, e.target.value / 100); setS(getSettings()) }} />
           <button type="button" className="link small" disabled={!s.on} onClick={() => { setGroupVolume(g, v > 0 ? 0 : 1); setS(getSettings()) }} title={v > 0 ? tx('Calar') : tx('Ligar')}>{v > 0 ? '🔇' : '🔊'}</button>
-          <button type="button" className="link small" disabled={!s.on || v <= 0} onClick={() => play(GROUP_DEMO[g], { amount: 4 })} title={tx('Ouvir')}>▶</button></label>) })}
+          <button type="button" className="link small" disabled={!s.on || v <= 0} onClick={() => preview(GROUP_DEMO[g])} title={tx('Ouvir')}>▶</button></label>) })}
+      <label className="fmt"><span>{tx('Sons')}</span><select value={s.pack} disabled={!s.on} onChange={e => { setPack(e.target.value); setS(getSettings()) }}><option value="new">{tx('Gravações e síntese (novos)')}</option><option value="old">{tx('Clássicos (só sintetizados)')}</option></select></label>
+      <details className="snd-board"><summary>🎛 {tx('Mesa de som: ouvir e calar um a um ({n})', { n: allKinds.length })}</summary>
+        {SOUND_GROUPS.map(g => <div key={g}><h5>{GROUP_NAME[g]}</h5><div className="snd-list">{allKinds.filter(k => groupOf(k) === g).map(k => (
+          <span key={k} className={s.off?.[k] ? 'off' : ''}><button type="button" disabled={!s.on} onClick={e => { e.stopPropagation(); preview(k) }}>▶ {k.replace(/_/g, ' ')}</button>
+            <button type="button" className="link" aria-pressed={!!s.off?.[k]} aria-label={s.off?.[k] ? tx('Ligar') : tx('Calar')} title={s.off?.[k] ? tx('Ligar') : tx('Calar')} onClick={() => { setMuted(k, !s.off?.[k]); setS(getSettings()) }}>{s.off?.[k] ? '🔇' : '🔊'}</button></span>))}</div></div>)}
+      </details>
     </div>
   )
 }
