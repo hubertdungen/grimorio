@@ -1796,6 +1796,9 @@ function Fame({ data, list, open }) {
     const r = (rows[`${p.src}:${p.ref}`] ||= { ...p, m: [0, 0, 0], med: [] })
     r.m[p.place - 1]++
     r.med.push(medOf(x, p))
+    // o formato do deck: o do próprio (torneios com formatos misturados guardam-no) ou o do torneio, se não for casual
+    r.df = p.format || r.df || (!x.casual ? x.format : null)
+    r.dx ||= x.format
   }
   // troféus dos meus decks que já não contam (a lista mudou mais de 10% desde o torneio): ficam a cinzento na galeria
   const [tro, setTro] = useState({})
@@ -1805,15 +1808,19 @@ function Fame({ data, list, open }) {
   const top = Object.values(rows).filter(r => who.includes(kindOf(r)) && (!fql || r.name?.toLowerCase().includes(fql)))
     .sort((a, b) => b.m[0] - a.m[0] || b.m[1] - a.m[1] || b.m[2] - a.m[2] || a.name.localeCompare(b.name))
   // galeria: filtros (lugar/cor e tipo de torneio) e ordem (valor, quantidade, nome) próprios
+  const [gFmt, setGFmt] = useState('')  // '' = todos os formatos
+  const dfOf = r => r.df || r.dx
   const [gTier, setGTier] = useState(''), [gKind, setGKind] = useState(''), [gSort, setGSort] = useState('valor'), [gInfo, setGInfo] = useState(false)
   const offOf = (r, m) => r.src === 'meus' && (tro[r.ref] || []).some(t => t.tid === m.tid && t.place === m.place && !t.valid)
   const keepM = m => (!gKind || m.kind === gKind) && (!gTier || (gTier === 'azul' ? m.casual : gTier === 'normal' ? !m.casual : String(m.tier) === gTier))
   // páginas (hall: 20 decks; galeria: 24); mudar um filtro volta à 1.ª
   const [pT, setPT] = useState(0), [pG, setPG] = useState(0)
   const whoK = who.join()
-  useEffect(() => setPT(0), [f, whoK, fql]); useEffect(() => setPG(0), [f, whoK, gTier, gKind, gSort, fql])
+  useEffect(() => setPT(0), [f, whoK, fql]); useEffect(() => setPG(0), [f, whoK, gFmt, gTier, gKind, gSort, fql])
   const [topPg, pt, ptN] = page(top, pT, 20)
-  const gal = top.map(r => { const med = r.med.filter(keepM), ok = med.filter(m => !offOf(r, m)); return { r, med, val: ok.reduce((a, m) => a + trophyValue(m), 0), n: ok.length, all: r.med.filter(m => !offOf(r, m)).reduce((a, m) => a + trophyValue(m), 0), blue: r.med.filter(m => !offOf(r, m) && m.casual).reduce((a, m) => a + trophyValue(m), 0) } })
+  const gFmts = [...new Set(Object.values(rows).map(dfOf))].filter(Boolean).sort((a, b) => (FORMAT[a]?.name || a).localeCompare(FORMAT[b]?.name || b))
+  const fmtOn = gFmts.includes(gFmt) ? gFmt : ''  // o hall mudou e já não há decks desse formato: volta a todos
+  const gal = top.filter(r => !fmtOn || dfOf(r) === fmtOn).map(r => { const med = r.med.filter(keepM), ok = med.filter(m => !offOf(r, m)); return { r, med, val: ok.reduce((a, m) => a + trophyValue(m), 0), n: ok.length, all: r.med.filter(m => !offOf(r, m)).reduce((a, m) => a + trophyValue(m), 0), blue: r.med.filter(m => !offOf(r, m) && m.casual).reduce((a, m) => a + trophyValue(m), 0) } })
     .filter(x => x.med.length)
     .sort((a, b) => (gSort === 'nome' ? a.r.name.localeCompare(b.r.name) : gSort === 'quantidade' ? b.n - a.n || b.val - a.val : b.val - a.val || b.n - a.n))
   const [galPg, pg2, pgN] = page(gal, pG, 24)
@@ -1853,6 +1860,9 @@ function Fame({ data, list, open }) {
         </div>}
         <p className="fg-note small"><Cup place={1} friends /> {tx('Contorno verde: torneio só entre os teus decks e os de amigos (vale como os azuis).')} <Cup place={1} casual /> {tx('Os troféus azuis vêm de torneios casuais ou não ranked (menos de 20% de decks do meta) e valem metade dos pontos. Os pontos de cada deck somam todos os troféus que contam; as estrelas brancas juntam esses pontos ao desempenho nos torneios (ⓘ Valor dos troféus). Clica num deck para ver as cartas e todos os troféus.')}</p>
         <div className="row-btns fg-filt">
+          {gFmts.length > 1 && <select value={fmtOn} onChange={e => setGFmt(e.target.value)} aria-label={tx('Formato dos decks')}>
+            <option value="">{tx('Todos os formatos')}</option>{gFmts.map(k => <option key={k} value={k}>{FORMAT[k]?.name || k}</option>)}
+          </select>}
           <select value={gTier} onChange={e => setGTier(e.target.value)} aria-label={tx('Troféus')}>
             <option value="">{tx('Todos os troféus')}</option>
             {TIERS.map(t => <option key={t} value={t}>{PLACE[t].split(':')[0]}</option>)}
