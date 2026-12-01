@@ -4859,7 +4859,7 @@ select.demote:hover { border-color: var(--gold); }
 .gtime { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 12px; margin: 8px 0; }
 .gtime label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); align-content: start; } .gtime select { width: 100%; min-width: 0; color: var(--text); font-size: 14px; text-overflow: ellipsis; }
 /* pedras dos lugares no fim do jogo (places.jsx): caem, batem e ficam pousadas na mesa de cada um */
-.pstones { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.pstones { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
 .pstone { position: absolute; aspect-ratio: 1; translate: -50% -50%; --c: #8d8f97; --n: #2a2c33; filter: drop-shadow(0 10px 12px #000c); }
 .pstone.n1 { --c: #d9b45a; --n: #4a3206; } .pstone.n2 { --c: #b9c2cf; --n: #2b323d; } .pstone.n3 { --c: #b9794a; --n: #3d1f0c; }
 .pstone svg { display: block; width: 100%; height: 100%; overflow: visible; animation: ps-fall .62s cubic-bezier(.5, 0, .9, .6) var(--d) both; }
@@ -4872,7 +4872,7 @@ select.demote:hover { border-color: var(--gold); }
 @keyframes ps-crack { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
 @keyframes ps-dust { 0% { opacity: .95; transform: scale(.55); } 100% { opacity: 0; transform: scale(1.5); } }
 /* o quadro do fim com lugares espera que as pedras caiam */
-.endbanner.ranked { animation: fadein .35s ease-out 2.3s both; }
+.endbanner.ranked { z-index: 31; animation: fadein .35s ease-out 2.3s both; }
 .endbanner .eb-win b { font-size: 18px; color: var(--gold2); }
 .eb-places { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; width: 100%; text-align: left; }
 .eb-places li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; } .eb-places li > span { overflow-wrap: anywhere; }
@@ -4887,8 +4887,8 @@ select.demote:hover { border-color: var(--gold); }
 .tie-chip { padding: 1px 7px; border-radius: 99px; background: #f2b84b22; color: var(--gold2); font-size: 11px; white-space: nowrap; }
 .hill-loops { display: flex; gap: 8px; margin: 4px 0 8px; } .hill-loops span { flex: 1; min-width: 0; display: grid; gap: 3px; } .hill-loops small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .hill-loops i { height: 6px; border-radius: 99px; background: #ffffff14; overflow: hidden; } .hill-loops b { display: block; height: 100%; background: var(--gold); } .hill-loops .now small { color: var(--gold2); }
-.hill-q { flex-wrap: wrap; } .hill-more > summary { cursor: pointer; padding: 4px 8px; color: var(--muted); font-size: 12px; } .hill-more[open] { flex-basis: 100%; } .hill-more > div { display: flex; flex-wrap: wrap; gap: 6px 4px; }
+.hill-q { flex-wrap: wrap; } .hill-thread > .tg-seg { margin: 10px 0 2px; } .hill-more > summary { cursor: pointer; padding: 4px 8px; color: var(--muted); font-size: 12px; } .hill-more[open] { flex-basis: 100%; } .hill-more > div { display: flex; flex-wrap: wrap; gap: 6px 4px; }
 /* a dois (ou em equipas): pedra dourada de quem venceu, pedra preta de quem perdeu */
-.pstone.win { --c: #e3b94f; --n: #4a3206; } .pstone.lose { --c: #34363d; --n: #08090b; } .pstone.lose .ps-lo { fill: #ffffff30; } .pstone.lose .ps-rim { stroke: #ffffff26; }
-.pstone .ps-sym { fill: none; stroke: var(--n); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; } .pstone.lose .ps-sym { stroke: #0b0c0f; }
-.pstone.lose .ps-n { fill: #0b0c0f; } .eb-places .win i, .eb-places .win span { color: #f0c96a; } .eb-places .lose i { color: #8b8e98; }
+.pstone.win { --c: #e3b94f; --n: #4a3206; } .pstone.lose { --c: #3a3c44; --n: #c9ccd6; } .pstone.lose .ps-lo { fill: #000c; } .pstone.lose .ps-rim { stroke: #ffffff26; }
+.pstone .ps-sym { fill: none; stroke: var(--n); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; } 
+.eb-places .win i, .eb-places .win span { color: #f0c96a; } .eb-places .lose i { color: #8b8e98; }

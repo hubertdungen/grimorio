@@ -460,7 +460,7 @@ function Create({ data, fmt0, onCreated, deckId, room, onRoom, free, misto }) { 
                 {mixF && !table && <Tgl on={tops.sameFmt} set={v => setTop('sameFmt', v)} hint={tx('Em cada partida de equipas, os tabuleiros juntam decks do mesmo formato sempre que as duas equipas os tenham.')}>{tx('Decks do mesmo formato frente a frente, quando dá')}</Tgl>}
               </>}
             </div>}
-            <p className="small muted tg-note">{boOf === 3 && type !== 'mesas' ? `${tx('Bo3 com sideboard inteligente entre jogos, como no Laboratório (decks com sideboard, em formatos que o têm), e aprende com as trocas que já perderam.')} ` : ''}{tx('Empates na eliminação repetem o jogo (até 2 vezes); depois passa o melhor seed. Jogos em que o Forge falha repetem-se.')}</p>
+            <p className="small muted tg-note">{boOf === 3 && type !== 'mesas' ? `${tx('Bo3 com sideboard inteligente entre jogos, como no Laboratório (decks com sideboard, em formatos que o têm), e aprende com as trocas que já perderam.')} ` : ''}{!rulesBody({ type, bo: boOf }).tie && tx('Empates na eliminação repetem o jogo (até 2 vezes); depois passa o melhor seed. Jogos em que o Forge falha repetem-se.')}</p>
           </section>
 
           {/* 2. decks */}

@@ -240,7 +240,7 @@
 
 /* área principal + coluna lateral (apostas, últimos resultados, outros torneios) */
 .lv-grid { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.lv-main { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.lv-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; align-content: start; }
 .lv-main > * { margin: 0 !important; }
 .lv-side { display: contents; }
 .lv-side > .lv-bets { order: -1; } .lv-side > .lv-bets:empty { display: none; }
@@ -455,3 +455,4 @@
   .rg-list.as-list .rg-card { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .rg-list.as-list .rg-cf { justify-content: space-between; flex-wrap: wrap; }
 }
+@media (max-width: 600px) { .lv .ts-table:has(td.ts-form) :is(th, td):is(:nth-child(5), :nth-child(6)) { display: none; } }  /* telemóvel: sem OMW% e GW%, os nomes respiram */
