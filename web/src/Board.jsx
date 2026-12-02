@@ -702,10 +702,12 @@ export function DrawerChip({ name, life, poison, cmd, hand, perms, out, on, turn
 export function TeamOrb({ ks, names = [], s, data, fx, start = 30, giant, fast, mid }) {  // mid: no meio da fila da equipa, entre os dois jogadores (réplicas de Two-Headed Giant)
   const oc = useContext(OrbCtx), zs = ks.map(k => s[k]).filter(Boolean)
   if (!zs.length) return null
+  // a esfera é das duas mesas: as cartas, o comandante e as cores de todos os aliados juntos (antes só as do 1.º)
+  const mz = { ...zs[0], perms: zs.flatMap(z => z.perms || []), command: zs.flatMap(z => z.command || []) }, sM = { ...s, [ks[0]]: mz, sides: (s.sides || []).filter(x => !ks.slice(1).includes(x)) }
   const life = giant ? zs[0].life : zs.reduce((n, z) => n + (z.life || 0), 0), poison = giant ? zs[0].poison || 0 : Math.max(0, ...zs.map(z => z.poison || 0))
   const lk = ks.find(k => fx.life?.p === k), hk = ks.find(k => fx.player?.p === k)
   return <div className={`team-orb ${mid ? `mid ${ks.map(k => `p-${k}`).join(' ')}` : ''}`} title={tx('Vida da equipa: {p}', { p: names.filter(Boolean).join(' + ') })}>
-    <Orb env={orbEnv(ks[0], s, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], zs[0], data, oc, names[0])} side={ks[0]} dead={ks.map(k => s.out?.[k]).find(Boolean) || (life <= 0 ? 'dmg' : poison >= (giant ? 15 : 10) ? 'psn' : null)} />
+    <Orb env={orbEnv(ks[0], sM, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], mz, data, oc, names.filter(Boolean).join(' + '))} side={ks[0]} dead={ks.map(k => s.out?.[k]).find(Boolean) || (life <= 0 ? 'dmg' : poison >= (giant ? 15 : 10) ? 'psn' : null)} />
     <small>{tx('Equipa')}</small></div>
 }
 // mesa compacta (useGameFocus): ☰ mostra/esconde as barras da app (áreas, deck, parar o jogo); ⋯ abre a gaveta do painel

@@ -338,6 +338,8 @@ const ALIAS = { mulligan: 'shuffle', search: 'shuffle', pump: 'counters', orbHit
 // o ataque soa à maneira de quem ataca: a palavra-chave mais característica, o tamanho, ou o golpe simples
 const ATK_KW = [['Flying', 'k_flying'], ['Haste', 'k_haste'], ['Trample', 'k_trample'], ['Double strike', 'k_double'], ['First strike', 'k_first'], ['Deathtouch', 'k_death'], ['Menace', 'k_menace'], ['Lifelink', 'k_lifelink'], ['Vigilance', 'k_vigil']]
 export const attackKind = (kw, pow) => ATK_KW.find(([k]) => (kw || []).includes(k))?.[1] || (pow >= 6 ? 'k_big' : 'attack')
+// sem gravação, a versão sintetizada: a esfera (coração, agarrar, ressaltar…), dados e coroas
+const SYNTH = /^(orb|tick$|crown$|poison$|energy$|goad$|click$|zoom$|champion$|match$)/
 const MOMENTS = new Set(['win', 'loss', 'tie', 'match', 'champion', 'eliminated'])  // raros: a versão clássica
 export function pickSound(kind, o = {}) {
   if (kind === 'damage' && Math.abs(o.amount || 0) >= 5) return 'damage_big'
@@ -351,7 +353,7 @@ export function pickSound(kind, o = {}) {
 // play('damage', {amount: 3, side: 'b'}); opts: amount, colour ('R', 'WU'…), type (linha de tipo), name, pow, burn, side ('a'…'d')
 export function play(kind, opts = {}) {
   const fn = R[kind], gv = cfg.g?.[groupOf(kind)] ?? 1, real = cfg.pack !== 'classic', k = real ? (p => (bank[p] ? p : kind))(pickSound(kind, opts)) : kind
-  if (gv <= 0 || cfg.off?.[k] || (real ? !bank[k] && !MOMENTS.has(kind) : !fn)) return false  // calado, ou não existe neste conjunto
+  if (gv <= 0 || cfg.off?.[k] || (real ? !bank[k] && !MOMENTS.has(kind) && !(fn && SYNTH.test(kind)) : !fn)) return false  // calado, ou não existe neste conjunto
   const c = ensure()
   if (!c || c.state !== 'running') return false  // suspenso: não se acumula para soar tudo de uma vez depois
   if (!admit(real ? k : kind, performance.now(), real)) return false
