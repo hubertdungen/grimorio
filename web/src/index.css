@@ -75,6 +75,23 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .cmd button { background: none; border: none; font-size: 18px; color: var(--muted); }
 .empty-hint { margin-top: 18px; }  /* «Deck vazio» no painel do deck (.hint é o ⓘ das análises) */
 .deck-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+/* a mesma fila de ações por baixo da grelha, onde o painel do computador não está (ecrã estreito) ou o toque pede alvos grandes:
+   cola-se ao fundo sem tapar a última linha de cartas (ocupa o seu lugar) e fica acima da barra do sistema (inset) */
+.deck-bar { display: none; }
+@media (max-width: 900px), (pointer: coarse) {
+  .deck-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; position: sticky; bottom: 0; z-index: 30; margin-top: 14px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 12px 12px 0 0; background: var(--panel); box-shadow: 0 -6px 18px #0008; }
+  .deck-bar > button { flex: none; min-height: 44px; white-space: nowrap; }
+}
+.dtk { width: min(720px, 100%); padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+.dtk-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .dtk-h h3 { margin: 0; }
+.dtk-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.dtk-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.dtk-img { flex: none; width: 112px; aspect-ratio: 488/680; object-fit: cover; border-radius: 8px; background: var(--bg2); }
+.dtk-info { flex: 1; min-width: 0; display: grid; gap: 4px; } .dtk-info small { display: block; } .dtk-own { color: var(--gold2); }
+.dtk-edit { display: grid; gap: 8px; margin-top: 4px; } .dtk-edit input[type=url] { width: 100%; }
+.dtk-prints { display: flex; flex-wrap: wrap; gap: 6px; } .dtk-prints .alter-thumb { width: 64px; padding: 0; } .dtk-prints .alter-thumb img { width: 100%; display: block; border-radius: 4px; } .dtk-prints .alter-thumb.on { outline: 2px solid var(--gold); }
+@media (pointer: coarse) { .dtk .row-btns button, .dtk .btn { min-height: 44px; } }
 .notes { width: 100%; min-height: 70px; margin-top: 10px; resize: vertical; }
 .peek { position: fixed; width: 240px; pointer-events: none; z-index: 205; display: none; perspective: 1100px; }
 .peek-in { position: relative; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
@@ -755,7 +772,7 @@ h2 .mana img { width: 20px; height: 20px; }
   .live-list { max-height: 330px; overflow-y: auto; }
 }
 @media (max-width: 900px) {
-  .app { overflow-x: hidden; }
+  .app { overflow-x: hidden; overflow-x: clip; }  /* clip não cria contentor de scroll: o sticky (barra do deck, cabeçalho) cola ao ecrã */
   header.top > * { min-width: 0; }
   .deck-pick select { width: 100%; min-width: 0; }
   .body { grid-template-columns: minmax(0, 1fr); }

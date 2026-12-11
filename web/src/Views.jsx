@@ -28,6 +28,7 @@ import { useBackClose } from './backnav.js'
 import { ThemeArtBtn } from './ThemeArt.jsx'
 import { isTouch } from './touch.js'
 import './Suggest.css'
+import { TokensBtn } from './DeckTokens.jsx'
 import { alterHistory } from './alterart.js'
 import { batchCards } from './alterbatch.js'
 // ✨ alter art e ⤢ ampliar: só se carregam ao abrir (o ampliador traz o ONNX Runtime e o modelo, ainda mais tarde)
@@ -2306,6 +2307,7 @@ export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
       <SelBar s={ds} {...{ deck, data, act }} />
       {!ds.sel && <button className="small" onClick={() => ds.open(null)} title={tx('Alter arts para o deck todo, com filtros (só criaturas, sem terrenos…)')}>✨ {tx('Alter arts do deck')}</button>}
       {!ds.sel && <ThemeArtBtn className="small" {...{ data, deck, act }} />}
+      {!ds.sel && <TokensBtn className="small" {...{ deck, act }} />}
       <FoldAll keys={[...order, ...(sum(deck.side) ? ['side'] : []), ...(sum(deck.maybe || {}) ? ['maybe'] : [])]} f={fold} />
       </div>
       {cmd.length > 0 && (

@@ -13,6 +13,7 @@ import { Suspense, lazy, useContext, useCallback, useEffect, useMemo, useRef, us
 import { shownPrints, loadData, fmtBit, TYPES, TYPE_LABEL, img, pidOf, importExtras, BASICS, basicList, deckTribe, deckIdentity, fetchThemePrints } from './data.js'
 import { artThemes, themePlan, applyTheme } from './themeart.js'
 import ThemeArtDialog, { ThemeArtBtn } from './ThemeArt.jsx'
+import { TokensBtn } from './DeckTokens.jsx'
 import { FORMATS, FORMAT, validate, maxCopies, canBeCommander, fixFormat, swapCommander, subsOf, pairOk } from './formats.js'
 import { emptyDeck, count, parseList, exportList, sourceOf, exportFor } from './deck.js'
 import { createPortal } from 'react-dom'
@@ -560,6 +561,7 @@ export default function App() {
 
   // imagem própria de uma carta (link ou carregada): fica em deck.art e ganha à edição escolhida; url vazio tira-a
   // cópias divididas por várias artes (ex.: 4 Islands de uma edição, 4 de outra): [{id, q}]; lista vazia volta a uma só arte
+  const setTokenArt = useCallback((k, v) => setDeck(d => { const tokenArt = { ...(d.tokenArt || {}) }; if (v) tokenArt[k] = v; else delete tokenArt[k]; return { ...d, tokenArt } }), [setDeck])
   const setSplit = useCallback((n, list) => setDeck(d => { const split = { ...(d.split || {}) }; if (list?.length) split[n] = list; else delete split[n]; return { ...d, split } }), [setDeck])
   const setArt = useCallback((n, url, recipe) => setDeck(d => { const art = { ...(d.art || {}) }; if (url) art[n] = url; else delete art[n]; return { ...d, art, ...(url && recipe && Object.keys(recipe).length ? { artRecipe: { ...(d.artRecipe || {}), [url]: recipe } } : {}) } }), [setDeck])
   // tirar cópias à mão (− e ×): pergunta antes de tirar a última (em formatos de uma cópia só se assim estiver nas Definições)
@@ -592,7 +594,7 @@ export default function App() {
     const d = now.current.deck, th = d.prefs?.temaArtes === false || !data ? null : artThemes(data, d)[0]
     if (th) themeArts(th, { auto: true })
   }, 80), [data, themeArts])
-  const act = useMemo(() => ({ add, remove, move, setCommander, demote, toggleSub, promote, toggleSeed, toggleSeedTerm, setSignature, setPrint, setArt, setSplit, setPrefs, open: setOpen, say, pickArt: (c, alter = false) => { setArtCard(c ? { c, alter } : null); setOpen(null) }, scan: () => setScan(true),
+  const act = useMemo(() => ({ add, remove, move, setCommander, demote, toggleSub, promote, toggleSeed, toggleSeedTerm, setSignature, setPrint, setArt, setTokenArt, setSplit, setPrefs, open: setOpen, say, pickArt: (c, alter = false) => { setArtCard(c ? { c, alter } : null); setOpen(null) }, scan: () => setScan(true),
     themeArtsOpen: () => setThemeDlg(true), autoThemeArts,
     showOnMap: c => { setFocus(c.i); setTab('universo'); setOpen(null) },
     suggestFor: t => { setSugTag(t); setTab('sugestoes') }, refreshTests: () => setTestsN(n => n + 1),
@@ -744,7 +746,7 @@ export default function App() {
               </div>
               <ColorStrip data={data} deck={deck} className="cs-top" />
               {deckView === 'grelha' && <div className="grid-autos">{(!fmt.size[1] || total < fmt.size[1]) && <button className="auto-btn" onClick={() => setShowAuto(true)}>✦ {tx('Completar deck automaticamente')}</button>}<button className="ai-btn" onClick={() => setShowAI(true)}>✦ {tx('Assistente IA')} <span className="muted small">({tx('extra')})</span></button></div>}  {/* no telemóvel o painel do deck (onde estes vivem) está escondido */}
-              {deckView === 'grelha' ? <DeckGrid {...{ data, deck, fmt, act, ctx }} lead={<UndoBtns act={act} hist={histN} />} /> : <div className="deck-mobile"><DeckPanel {...{ data, deck, setDeck, fmt, ctx, act, issues, errors, total, delDeck, setShowImport, setShowAuto, setShowAI, setShowRefresh, setShowEpic, hist: histN }} /></div>}
+              {deckView === 'grelha' ? <><DeckGrid {...{ data, deck, fmt, act, ctx }} lead={<UndoBtns act={act} hist={histN} />} /><DeckActions bar {...{ data, deck, ctx, act, delDeck, setShowImport, setShowRefresh }} /></> : <div className="deck-mobile"><DeckPanel {...{ data, deck, setDeck, fmt, ctx, act, issues, errors, total, delDeck, setShowImport, setShowAuto, setShowAI, setShowRefresh, setShowEpic, hist: histN }} /></div>}
             </div>
           )}
         </main>
@@ -845,10 +847,39 @@ function CopyList({ deck, data, act, onClose }) {
     </div></div>, document.body)
 }
 
+// As ações do deck (importar, atualizar, copiar, descarregar, proxies, tokens, eliminar): no painel do computador e, em
+// ecrãs de toque ou estreitos (painel escondido), numa barra por baixo da grelha (.deck-bar). ds: só no painel, que tem o lote de alter arts
+function DeckActions({ data, deck, ctx, act, ds, delDeck, setShowImport, setShowRefresh, bar = false }) {
+  const [proxies, setProxies] = useState(() => !bar && pxSaved()?.where === 'deck')  // reabre depois de um reload (só uma das duas)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const copy = () => setCopyOpen(true)  // escolher o site: cada um lê a lista à sua maneira
+  const download = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([exportList(deck)], { type: 'text/plain' }))
+    a.download = `${deck.name.replace(/[^\w\- ]+/g, '')}.txt`
+    a.click()
+  }
+  return (
+    <div className={bar ? 'deck-actions deck-bar' : 'deck-actions'} role={bar ? 'toolbar' : undefined} aria-label={bar ? tx('Ações do deck') : undefined}>
+        <button onClick={() => setShowImport(true)}>{tx('Importar')}</button>
+        {deck.id && <button onClick={() => setShowRefresh(true)} title={sourceOf(deck) ? tx('Voltar a ler {url}', { url: sourceOf(deck) }) : tx('Ler artes, capa e lista do site de onde veio o deck')}>⟳ {tx('Atualizar do site')}</button>}
+        <button onClick={copy}>{tx('Copiar lista')}</button>
+        {copyOpen && <CopyList deck={deck} data={data} act={act} onClose={() => setCopyOpen(false)} />}
+        <button onClick={download}>{tx('Descarregar')}</button>
+        <button onClick={() => setProxies(true)} title={tx('Lista com edições, ZIP com as imagens ou folha para imprimir')}>🖨 {tx('Proxies')}</button>
+        {proxies && <ProxyDialog data={data} deck={deck} ctx={ctx} where="deck" onClose={() => setProxies(false)} />}
+        {ds && Object.keys(deck.main).length > 0 && <button onClick={() => ds.open(null)} title={tx('Alter arts para o deck todo, com filtros (só criaturas, sem terrenos…)')}>✨ {tx('Alter arts do deck')}</button>}
+        {ds && Object.keys(deck.main).length > 0 && <ThemeArtBtn {...{ data, deck, act }} />}
+        {(deck.commanders?.length > 0 || Object.keys(deck.main).length > 0) && <TokensBtn {...{ deck, act }} />}
+        {deck.id && <button className="danger" onClick={delDeck}>{tx('Eliminar')}</button>}
+      </div>
+  )
+}
+
 function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, delDeck, setShowImport, setShowAuto, setShowAI, setShowRefresh, setShowEpic, hist }) {
   const bad = useContext(BadCards)
   const [viewBy, setViewBy] = useState(deck.groups?.length ? 'grupos' : 'tipo')
-  const [proxies, setProxies] = useState(() => pxSaved()?.where === 'deck'), ds = useDeckSel()  // reabre depois de um reload
+  const ds = useDeckSel()
   const fold = useFolded()
   const bySec = viewBy === 'grupos' && deck.groups?.length
   const secOf = new Map()
@@ -862,14 +893,6 @@ function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, 
   const order = bySec ? [...deck.groups.map(g => g.nome), 'Outras'].filter((t, k, a) => groups[t] && a.indexOf(t) === k) : [...TYPES, 'Desconhecidas'].filter(t => groups[t])
   const fk = t => (bySec ? `ia:${t}` : t)  // chave da categoria fechada (as secções da IA à parte dos tipos)
   const [min, max] = fmt.size
-  const [copyOpen, setCopyOpen] = useState(false)
-  const copy = () => setCopyOpen(true)  // escolher o site: cada um lê a lista à sua maneira
-  const download = () => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([exportList(deck)], { type: 'text/plain' }))
-    a.download = `${deck.name.replace(/[^\w\- ]+/g, '')}.txt`
-    a.click()
-  }
   const zones = ['main', ...(fmt.side ? ['side'] : []), 'maybe']
   // chamada como função e não como componente: um componente definido aqui dentro seria outro a cada render e o
   // React remontava todas as linhas (perdia-se o scroll da lista ao abrir uma carta)
@@ -982,18 +1005,7 @@ function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, 
         </section>
       )}
 
-      <div className="deck-actions">
-        <button onClick={() => setShowImport(true)}>{tx('Importar')}</button>
-        {deck.id && <button onClick={() => setShowRefresh(true)} title={sourceOf(deck) ? tx('Voltar a ler {url}', { url: sourceOf(deck) }) : tx('Ler artes, capa e lista do site de onde veio o deck')}>⟳ {tx('Atualizar do site')}</button>}
-        <button onClick={copy}>{tx('Copiar lista')}</button>
-        {copyOpen && <CopyList deck={deck} data={data} act={act} onClose={() => setCopyOpen(false)} />}
-        <button onClick={download}>{tx('Descarregar')}</button>
-        <button onClick={() => setProxies(true)} title={tx('Lista com edições, ZIP com as imagens ou folha para imprimir')}>🖨 {tx('Proxies')}</button>
-        {proxies && <ProxyDialog data={data} deck={deck} ctx={ctx} where="deck" onClose={() => setProxies(false)} />}
-        {Object.keys(deck.main).length > 0 && <button onClick={() => ds.open(null)} title={tx('Alter arts para o deck todo, com filtros (só criaturas, sem terrenos…)')}>✨ {tx('Alter arts do deck')}</button>}
-        {Object.keys(deck.main).length > 0 && <ThemeArtBtn {...{ data, deck, act }} />}
-        {deck.id && <button className="danger" onClick={delDeck}>{tx('Eliminar')}</button>}
-      </div>
+      <DeckActions {...{ data, deck, ctx, act, ds, delDeck, setShowImport, setShowRefresh }} />
       <textarea className="notes" placeholder={tx('Notas do deck…')} value={deck.notes} onChange={e => setDeck(d => ({ ...d, notes: e.target.value }))} />
     </div>
   )

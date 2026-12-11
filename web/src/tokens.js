@@ -115,3 +115,11 @@ export function tokTable(list, op) {
 }
 // uma ficha da mesa pelo id do índice (o que fica guardado no aparelho); null se o índice ainda não chegou
 export const tokenById = id => (T && T.tokens[id] ? asCard(id) : null)
+// arte por token e por deck (deck.tokenArt): a chave junta nome, P/R e cores (impressões iguais partilham a escolha)
+export const tokenKey = c => `${String(c.n).toLowerCase()}|${c.pt || ''}|${colKey(c.co)}`
+// as outras impressões da mesma ficha (mesmo nome, P/R e cores; só muda a imagem), a escolhida primeiro
+export function tokenPrints(c, limit = 24) {
+  if (!T) return []
+  const k = tokenKey(c), ids = (T.byName[String(c.n).toLowerCase()] || []).filter(id => T.tokens[id] && tokenKey(asCard(id)) === k)
+  return ids.sort((a, b) => (b === c.id) - (a === c.id)).slice(0, limit).map(id => asCard(id))
+}

@@ -1273,7 +1273,7 @@ class H(BaseHTTPRequestHandler):
             r = con.execute("SELECT owner, body FROM decks WHERE id=?", (d["id"],)).fetchone()
             if r and r[0] != self.owner():
                 return self.json({"erro": "este deck é de outro utilizador"}, 403)
-            for k in ("cover", "coverImg", "art"):  # o editor pode guardar uma cópia antiga: a capa e as artes do site mantêm-se
+            for k in ("cover", "coverImg", "art", "tokenArt"):  # o editor pode guardar uma cópia antiga: a capa e as artes do site mantêm-se
                 if r and k not in d and json.loads(r[1]).get(k):
                     d[k] = json.loads(r[1])[k]
             d["created"] = (r and json.loads(r[1]).get("created")) or d["updated"]  # data de criação: a da 1.ª gravação, nunca muda
