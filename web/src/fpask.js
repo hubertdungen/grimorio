@@ -134,6 +134,7 @@ export function reqOf(pr, oracle, stk) {
   const tail = [done && tx('Já escolhido: {x}.', { x: done }), more && tx('Podes escolher mais {k}.', { k: more })].filter(Boolean).join(' ')
   const out = { src, text, kind: 'info', line: '', harm: 0 }
   if (src.opt) return { ...out, kind: 'opt', line: src.by ? tx('Usar o gatilho de {c}? (disparado por {b})', { c: src.name, b: src.by }) : tx('Usar o gatilho de {c}?', { c: src.name }) }
+  if (/\bfor proliferate\b/i.test(ask)) return { ...out, kind: 'proliferate', line: tx('Proliferar ({c}): escolhe 0 ou mais permanentes e jogadores com marcadores (também adversários) e confirma em OK.', { c: src.name }) }
   const tg = /^(?:Select|Choose) (?:up to (\w+) )?((?:another )?(?:any )?targets? ?.*?)\.?$/i.exec(ask)
   if (tg) {
     const nounEn = tg[2].replace(/^(another )?targets? /i, '$1').replace(/^(another )?any target$/i, 'any target')
@@ -272,4 +273,6 @@ export function selfcheck(assert) {
   assert.deepEqual(trigCards([{ label: lbl, src: 9 }, { label: lbl, src: 7 }], two, oracle).map(c => c?.id), [9, 7])
   assert.deepEqual(trigCards([{ label: lbl }, { label: lbl }], two, oracle).map(c => [c?.id, c?.copy]), [[undefined, 2], [undefined, 2]])
   assert.deepEqual(trigCards([{ label: lbl }, { label: 'Whenever you cast an enchantment spell, you may draw a card.' }], two, oracle).map(c => c?.id), [undefined, 3])
+  r = reqOf({ msg: "Atraxa, Praetors' Voice (1)\n\nChoose any number of permanents and/or players for proliferate" }, oracle, new Map([[1, 'At the beginning of your end step, proliferate.']]))
+  assert.equal(r.kind, 'proliferate'); assert.equal(r.harm, 0); assert.match(r.line, /^Proliferar \(Atraxa, Praetors' Voice\):/)
 }

@@ -6440,4 +6440,5 @@ export default {
   "{n} ganhou e escolhe quem começa.": "{n} hat gewonnen und wählt, wer beginnt.",
   "Dados de abertura (d20)": "Startwürfe (W20)",
   "Ronda {n}": "Runde {n}",
+  "Proliferar ({c}): escolhe 0 ou mais permanentes e jogadores com marcadores (também adversários) e confirma em OK.": "Wucherung ({c}): Wähle 0 oder mehr bleibende Karten und Spieler mit Marken (auch Gegner) und bestätige mit OK.",
 }

@@ -2,6 +2,15 @@
 
 /* escolha do Forge com a escolhível presa a outra carta (aura, bestow): sobe e brilha como as outras assinaladas */
 .fp .pc-attc.sel { position: relative; z-index: 3; translate: 0 -24%; box-shadow: 0 0 0 3px var(--cyan), 0 0 16px var(--cyan); animation: fp-sel 1.2s ease-in-out infinite alternate; transition: translate .25s ease-out; }
+.fp .pc-attc.picked { position: relative; z-index: 4; translate: 0 -28%; box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold) !important; animation: none !important; }
+.fp .orb.sel { box-shadow: 0 0 0 3px var(--cyan), 0 0 18px var(--cyan) !important; animation: fp-sel 1.2s ease-in-out infinite alternate; }
+.fp .orb.picked { box-shadow: 0 0 0 4px var(--gold), 0 0 22px var(--gold) !important; animation: none !important; }
+.fp .orb.picked::after { content: '✓'; position: absolute; right: -4px; top: -4px; z-index: 8; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 900; background: var(--gold); color: #1a1204; box-shadow: 0 2px 6px #000a; }
+.fp .bname.sel { cursor: crosshair; border-radius: 8px; box-shadow: 0 0 0 2px var(--cyan); padding: 2px 6px; }
+.fp .bname.picked { border-radius: 8px; box-shadow: 0 0 0 2px var(--gold); background: #f2b84b1e; padding: 2px 6px; }
+.fp-selb.picked { border-color: var(--gold); background: #f2b84b26; }
+.fp-selb-p { min-height: 40px; padding: 6px 12px; }
+.fp-selb-p.picked { border-color: var(--gold); background: #f2b84b26; }
 
 /* as escolhíveis que não estão à vista na mesa, em botões no pedido */
 .fp-selpick { display: grid; gap: 6px; }

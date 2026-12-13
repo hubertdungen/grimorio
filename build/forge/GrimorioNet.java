@@ -211,6 +211,8 @@ public class GrimorioNet {
         volatile boolean dirty = true;
         volatile JsonObject lastPrompt = new JsonObject();
         final Set<Integer> selectable = ConcurrentHashMap.newKeySet();
+        final Set<Integer> hlCards = ConcurrentHashMap.newKeySet();
+        final Set<Integer> hlPlayers = ConcurrentHashMap.newKeySet();
 
         final String seat;  // mesa estrita: «a» ou «b»; null contra a IA
         String pname;  // mesa estrita: o nome do jogador deste lugar (para desistir pelo jogador certo)
@@ -277,7 +279,7 @@ public class GrimorioNet {
                         try { if (cv != null) ctl().selectCard(cv, null, null); } finally { wantAb = null; }
                         break;
                     }
-                    case "player": { PlayerView pv = getGameView().getPlayers().get(c.get("i").getAsInt()); ctl().selectPlayer(pv, null); break; }
+                    case "player": { GameView gv = getGameView(); int pi = c.get("i").getAsInt(); if (gv != null && pi >= 0 && pi < gv.getPlayers().size()) ctl().selectPlayer(gv.getPlayers().get(pi), null); break; }
                     case "mana": { int mc = "WUBRGC".indexOf(c.get("color").getAsString()); if (mc >= 0) ctl().useMana(forge.card.MagicColor.WUBRGC[mc]); break; }
                     case "alpha": ctl().alphaStrike(); break;
                     case "undo": ctl().undoLastAction(); break;
@@ -436,7 +438,7 @@ public class GrimorioNet {
                 o.add("counters", co);
             }
             if (selectable.contains(c.getId())) o.addProperty("sel", true);
-            if (isHighlighted(c)) o.addProperty("picked", true);  // já escolhida nesta escolha (descartar 2, sacrificar…): o motor marca-a no ecrã
+            if (hlCards.contains(c.getId()) || isHighlighted(c)) o.addProperty("picked", true);  // já escolhida nesta escolha (descartar 2, sacrificar…): o motor marca-a no ecrã
             if (playable.contains(c.getId())) o.addProperty("play", true);
             return o;
         }
@@ -545,6 +547,16 @@ public class GrimorioNet {
             if (gv.getPlayerTurn() != null) o.addProperty("active", gv.getPlayerTurn().getId());
             JsonArray ps = new JsonArray();
             PlayerView me = getCurrentPlayer();
+            Set<Integer> selPlayers = new HashSet<>();
+            try {
+                Object ctlObj = getGameController();
+                if (ctlObj instanceof forge.player.PlayerControllerHuman h && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?> el) {
+                    for (forge.game.GameEntity ge : el.getValidChoices()) {
+                        if (ge instanceof forge.game.player.Player gp) selPlayers.add(gp.getId());
+                        else if (ge instanceof forge.game.card.Card gc) selectable.add(gc.getId());
+                    }
+                }
+            } catch (Exception e) { System.err.println("selPlayers: " + e); }
             for (PlayerView p : gv.getPlayers()) {
                 JsonObject po = new JsonObject();
                 po.addProperty("id", p.getId());
@@ -552,6 +564,8 @@ public class GrimorioNet {
                 po.addProperty("life", p.getLife());
                 po.addProperty("ai", p.isAI());
                 po.addProperty("me", me != null && p.getId() == me.getId());
+                if (selPlayers.contains(p.getId())) po.addProperty("sel", true);
+                if (hlPlayers.contains(p.getId())) po.addProperty("picked", true);
                 if (p.getHasLost()) {  // saiu do jogo (mesa de 3+: o jogo continua entre os outros)
                     LOST.putIfAbsent(p.getLobbyPlayerName(), gv.getTurn());
                     po.addProperty("lost", true); po.addProperty("outT", LOST.getOrDefault(p.getLobbyPlayerName(), gv.getTurn()));
@@ -770,8 +784,17 @@ public class GrimorioNet {
             selList = l;
             dirty = true;
         }
-        @Override public void clearSelectables() { super.clearSelectables(); selectable.clear(); selList = new JsonArray(); dirty = true; }
-        @Override public void setHighlighted(Iterable<GameEntityView> ges, boolean on) { super.setHighlighted(ges, on); dirty = true; }
+        @Override public void clearSelectables() { super.clearSelectables(); selectable.clear(); selList = new JsonArray(); hlCards.clear(); hlPlayers.clear(); dirty = true; }
+        @Override public void setHighlighted(Iterable<GameEntityView> ges, boolean on) {
+            if (ges != null) for (GameEntityView ge : ges) {
+                if (ge == null) continue;
+                int id = ge.getId();
+                if (ge instanceof PlayerView) { if (on) hlPlayers.add(id); else hlPlayers.remove(id); }
+                else { if (on) hlCards.add(id); else hlCards.remove(id); }
+            }
+            super.setHighlighted(ges, on);
+            dirty = true;
+        }
         @Override public void flashIncorrectAction() { JsonObject o = new JsonObject(); o.addProperty("t", "flash"); send(o); }
         @Override public void alertUser() { }
         volatile boolean ended = false;  // o fim só se manda uma vez (pelo finishGame do Forge ou pelo estado que já diz «acabou»)

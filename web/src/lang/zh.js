@@ -6440,4 +6440,5 @@ export default {
   "{n} ganhou e escolhe quem começa.": "{n}获胜并选择先手。",
   "Dados de abertura (d20)": "先手掷骰（d20）",
   "Ronda {n}": "第{n}轮",
+  "Proliferar ({c}): escolhe 0 ou mais permanentes e jogadores com marcadores (também adversários) e confirma em OK.": "增殖（{c}）：选择0个或多个带有指示物的永久物和牌手（含对手），然后点OK确认。",
 }

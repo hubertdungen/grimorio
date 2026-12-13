@@ -6448,4 +6448,5 @@ export default {
   "{n} ganhou e escolhe quem começa.": "{n} won and chooses who starts.",
   "Dados de abertura (d20)": "Starting rolls (d20)",
   "Ronda {n}": "Round {n}",
+  "Proliferar ({c}): escolhe 0 ou mais permanentes e jogadores com marcadores (também adversários) e confirma em OK.": "Proliferate ({c}): choose 0 or more permanents and players with counters (opponents too) and confirm OK.",
 }

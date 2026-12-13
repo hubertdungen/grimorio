@@ -37,7 +37,8 @@ const PHASES = [  // as fases do Forge agrupadas como na mesa: a pastilha acende
   ['m2', tx('Principal 2'), ['MAIN2']],
   ['fim', tx('Fim'), ['END_OF_TURN', 'CLEANUP']],
 ]
-const BTN = { OK: tx('OK'), Cancel: tx('Cancelar'), 'End Turn': tx('Acabar o turno'), Keep: tx('Ficar com a mão'), Mulligan: 'Mulligan', Play: tx('Jogar primeiro'), Draw: tx('Comprar (ir em segundo)'), Auto: tx('Pagar sozinho'), Yes: tx('Sim'), No: tx('Não'), 'Alpha Strike': tx('Atacar com tudo'), 'Call Back': tx('Retirar atacantes'), Library: tx('Biblioteca (topo)'), Graveyard: tx('Cemitério'), Top: tx('Topo da biblioteca'), Bottom: tx('Fundo da biblioteca') }
+const BTN = { OK: tx('OK'), Cancel: tx('Cancelar'), 'End Turn': tx('Acabar o turno'), Keep: tx('Ficar com a mão'), Mulligan: 'Mulligan', Play: tx('Jogar primeiro'), Draw: tx('Comprar (ir em segundo)'), Auto: tx('Pagar sozinho'), Yes: tx('Sim'), No: tx('Não'), Mine: tx('Os meus'), All: tx('Todos'), ALL: tx('Todos'), None: tx('Nenhum'), 'Clear All': tx('Nenhum'), 'Alpha Strike': tx('Atacar com tudo'), 'Call Back': tx('Retirar atacantes'), Library: tx('Biblioteca (topo)'), Graveyard: tx('Cemitério'), Top: tx('Topo da biblioteca'), Bottom: tx('Fundo da biblioteca') }
+const MASS_BTN = /^(Mine|All|None|Clear All)$/i
 const MANA = { W: '#f3ecd0', U: '#4a90d9', B: '#6d5b70', R: '#e0553b', G: '#3fa560', C: '#b7b2a8' }
 
 // o texto do Forge (inglês) passa a uma frase curta do Grimório; o que não se reconhece fica como vem
@@ -86,7 +87,7 @@ function promptText(msg, st, me, short, rq) {  // short: a barra da mesa compact
   const hl = m.match(/^Click one of the highlighted cards\.?\s*(?:\((.+)\))?/i)
   if (hl) return hl[1] ? `${tx('Clica numa das cartas assinaladas.')} (${hl[1]})` : tx('Clica numa das cartas assinaladas.')
   const ask = m.split('\n').find(l => /^(Select|Choose)/i.test(l.trim()))
-  if (ask && st?.players?.some(p => [...(p.hand || []), ...(p.battlefield || [])].some(c => c.sel))) return `${tx('Clica numa das cartas assinaladas.')} (${ask.trim()})`
+  if (ask && st?.players?.some(p => p.sel || [...(p.hand || []), ...(p.battlefield || [])].some(c => c.sel))) return `${tx('Clica numa das cartas assinaladas.')} (${ask.trim()})`
   if (/Declare attackers|Select creatures to attack/i.test(m)) {
     // «Select creatures to attack Jace, the Mind Sculptor (123) or select player/card you wish to attack.»
     const d = (m.match(/Select creatures to attack (.+?) or select/i)?.[1] || '').replace(/\s*\(\d+\)$/, '')
@@ -697,7 +698,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       if (e.key.toLowerCase() === P.tap && hoverId.current != null && !e.ctrlKey && !e.metaKey && document.querySelector(`.bside.bottom .pc[data-z="k:${hoverId.current}"]`)) { e.preventDefault(); permClick(hoverId.current, document.querySelector(`.bside.bottom .pc[data-z="k:${hoverId.current}"]`)); return }  // rato por cima de uma carta tua na mesa + T = virá-la (tap) / ativá-la, como o clique
       if (e.key.toLowerCase() === P.flip && hoverId.current != null && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const k = hoverId.current; setFlipped(f => { const n = new Set(f); n.has(k) ? n.delete(k) : n.add(k); return n }); return }
       const end = btns.find(b => b.label === 'End Turn')
-      const b = (e.key === 'Enter' || (e.key === ' ' && P.shiftSpace)) && e.shiftKey ? end : (e.key === ' ' && P.space && !e.shiftKey) || e.key === 'Enter' ? btns[0] : e.key === 'Escape' ? btns[1] : null
+      const b = (e.key === 'Enter' || (e.key === ' ' && P.shiftSpace)) && e.shiftKey ? end : (e.key === ' ' && P.space && !e.shiftKey) || e.key === 'Enter' ? btns[0] : e.key === 'Escape' && !MASS_BTN.test(btns[1]?.label || '') ? btns[1] : null
       if (b?.on) { e.preventDefault(); pressBtn(b) }
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
@@ -1347,15 +1348,20 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const hiddenOwner = id => { const o = ownerOf.get(id); return o != null && o !== me?.id && o !== focusP?.id && !(showMate && o === mates[0]?.id) }
   const zoneOfId = id => { for (const p of players) for (const z of ['battlefield', 'hand']) if ((p[z] || []).some(c => c.id === id)) return z; return null }
   const selHidden = /^Priority:/.test(pr?.msg || '') ? [] : (st.selc?.length ? st.selc : [...byId.values()].filter(c => c.sel).map(c => ({ id: c.id, name: c.name })))
-    .filter(x => { const c = byId.get(x.id); return !c || c.attachedTo != null || !zoneOfId(x.id) || (drawers && hiddenOwner(x.id)) }).slice(0, 12)  // gavetas: também as de quem não está à vista
-  const selPick = selHidden.length > 0 && <div className="fp-selpick"><small>{tx('Também se escolhem (não estão à vista na mesa):')}</small><div>{selHidden.map(x => {
-    const c = byId.get(x.id), nm = c && !c.hidden ? c.name : x.name, host = c?.attachedTo != null && byId.get(c.attachedTo)
-    const own = players.find(p => ['battlefield', 'hand', 'graveyard', 'exile'].some(z => (p[z] || []).some(y => y.id === x.id)))  // de quem é: «tua» / «dele»
-    return <div key={x.id} role="button" tabIndex={0} className="fp-selb" data-zid={x.id} onClick={() => pickCard(x.id)} onKeyDown={e => { if (e.key === 'Enter') pickCard(x.id) }}>
-      <FCard c={{ id: x.id, name: nm || '', hidden: !nm, sel: true }} data={data} /><span><b>{nm || tx('Carta escondida')}</b>{(host || own) && <em>{[own && (own === me ? tx('tua') : tx('dele')), host && tx('presa a {c}', { c: host.name })].filter(Boolean).join(' · ')}</em>}</span></div> })}</div></div>
+    .filter(x => { const c = byId.get(x.id); return !c || c.attachedTo != null || !zoneOfId(x.id) || (drawers && hiddenOwner(x.id)) }).slice(0, 24)  // gavetas: também as de quem não está à vista
+  const selHiddenPlayers = /^Priority:/.test(pr?.msg || '') ? [] : players.filter(p => p.sel && drawers && p !== me && p !== focusP && !(showMate && p === mates[0]))
+  const selPick = (selHidden.length > 0 || selHiddenPlayers.length > 0) && <div className="fp-selpick"><small>{tx('Também se escolhem (não estão à vista na mesa):')}</small><div>
+    {selHiddenPlayers.map(p => { const psn = ctrs(p.counters).poison || 0, eng = ctrs(p.counters).energy || 0
+      return <button type="button" key={`p-${p.id}`} className={`fp-selb fp-selb-p ${p.picked ? 'picked' : ''}`} onClick={() => send({ c: 'player', i: players.indexOf(p) })}>
+        <span><b>{p.picked ? '✓ ' : ''}{p.name}</b>{(psn > 0 || eng > 0) && <em>{[psn > 0 && `☠ ${psn}`, eng > 0 && `ϟ ${eng}`].filter(Boolean).join(' · ')}</em>}</span></button> })}
+    {selHidden.map(x => {
+      const c = byId.get(x.id), nm = c && !c.hidden ? c.name : x.name, host = c?.attachedTo != null && byId.get(c.attachedTo)
+      const own = players.find(p => ['battlefield', 'hand', 'graveyard', 'exile'].some(z => (p[z] || []).some(y => y.id === x.id)))  // de quem é: «tua» / «dele»
+      return <div key={x.id} role="button" tabIndex={0} className={`fp-selb ${c?.picked ? 'picked' : ''}`} data-zid={x.id} onClick={() => pickCard(x.id)} onKeyDown={e => { if (e.key === 'Enter') pickCard(x.id) }}>
+        <FCard c={{ id: x.id, name: nm || '', hidden: !nm, sel: true, picked: !!c?.picked }} data={data} /><span><b>{nm || tx('Carta escondida')}</b>{(host || own) && <em>{[own && (own === me ? tx('tua') : tx('dele')), host && tx('presa a {c}', { c: host.name })].filter(Boolean).join(' · ')}</em>}</span></div> })}</div></div>
   // a escolher alvos (Path to Exile em resposta a um Counterspell…): a pilha em cima da mesa fica transparente e deixa passar os
   // cliques e o arrastar para as cartas por baixo, que ficam assinaladas
-  const aiming = sel.size > 0 || /\btarget\b|assinaladas/i.test(pr?.msg || '')
+  const aiming = sel.size > 0 || players.some(p => p.sel) || /\btarget\b|assinaladas|proliferate/i.test(pr?.msg || '')
   // o Forge mostra uma carta que não está à vista na mesa (vigiar/vidência de 1, do topo da biblioteca) e pede um de dois
   // botões: a carta vem em grande, ao centro, com as duas escolhas por extenso
   const reveal = !ask && pr?.cardName && pr.card != null && !byId.has(pr.card) && btns.filter(b => b.on).length === 2 && btns.some(b => /^(Library|Graveyard|Top|Bottom)$/.test(b.label)) ? pr : null  // só vigiar/vidência (o pagamento também traz a carta e tem de deixar clicar nos terrenos)  // já escolhidas nesta escolha do Forge (sacrificar 2…): moldura dourada
@@ -1380,6 +1386,8 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     }
     const z = e.target.closest('[data-z]')?.dataset.z
     if (z?.startsWith('k:')) return permClick(+z.slice(2), e.target.closest('[data-z]'))
+    const bname = e.target.closest('.bside .bname')
+    if (bname && !e.target.closest('.chip.emb, .emb-pop')) { const who = sideP(bname); if (who?.sel) return send({ c: 'player', i: players.indexOf(who) }) }
     const nm = !drawers && e.target.closest('.opps .bside .bname b')  // mesa de 3+ com todos à vista: o nome de um adversário abre o lado dele em grande (gavetas)
     if (nm) { const t = tops.indexOf(sideP(nm)); if (t >= 0) { setDFocus(t); setAllView(false) } return }
     if (e.target.closest('.team-orb')) return send({ c: 'player', i: players.indexOf(showMate ? mates[0] : me) })  // a esfera da equipa: quem está em baixo
@@ -1520,7 +1528,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       <div className={`fp-table board table ${aiming ? 'fp-aiming' : ''} ${blocking ? 'fp-blocking' : ''} ${P.cardPx ? 'px' : ''} ${st.combat?.length || /COMBAT_DECLARE_BLOCKERS/.test(st.phase || '') ? 'combat-on' : ''} ${declaring ? 'fp-declaring' : ''}`} style={cardVars(P.cardPx) || undefined} ref={fitTable} onClick={onClick} onDoubleClick={onDouble} onMouseMove={tilt} onPointerDown={down}>
         {flipped.size > 0 && <style>{[...flipped].map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f`).join(',')}{'{ transform: rotate(180deg); }'}</style>}
         {sel.size > 0 && !blocking && !declaring && <style>{`.fp-table .bside.bottom .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('tua'))}; } .fp-table .bside.top .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('dele'))}; }`}</style>}
-        {picked.length > 0 && <style>{picked.map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f`).join(',')}{'{ box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold) !important; animation: none !important; translate: 0 -8px; }'}</style>}
+        {picked.length > 0 && <style>{picked.map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f, .fp-table .pc-attc[data-z="k:${k}"]`).join(',')}{'{ box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold) !important; animation: none !important; translate: 0 -8px; }'}</style>}
         {drawers ? focusP && oppSide(focusP) : tops.length > 1 ? <div className="opps" style={{ '--np': tops.length }}>{tops.map(p => oppSide(p, true))}</div> : tops[0] && oppSide(tops[0])}
         <div className="fp-mid">
           <span className="fp-turn">{tx('Turno {n}', { n: st.turn })} · {myTurn ? tx('teu') : actP?.name || opp?.name}</span>
@@ -1565,7 +1573,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
           {startChoices}
           {unstick}
           {selPick}
-          <div className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)} title={isTouch() ? undefined : k === 0 ? 'Enter' : b.label === 'End Turn' ? 'Shift+Enter' : 'Esc'}>{BTN[b.label] || b.label} <kbd>{k === 0 ? '⏎' : b.label === 'End Turn' ? '⇧⏎' : 'Esc'}</kbd></button>)}</div>
+          <div className="row-btns">{!startingPick && btns.map((b, k) => { const mass = MASS_BTN.test(b.label); return <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)} title={isTouch() || mass ? undefined : k === 0 ? 'Enter' : b.label === 'End Turn' ? 'Shift+Enter' : 'Esc'}>{BTN[b.label] || b.label}{!mass && <> <kbd>{k === 0 ? '⏎' : b.label === 'End Turn' ? '⇧⏎' : 'Esc'}</kbd></>}</button> })}</div>
           {mana.length > 0 && <span className="fp-pool" title={tx('Reserva de mana: clica para a usar')}>{mana.map(([k, n]) => (
             <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} title={tx('Usar esta mana')} />))}</span>}
           {startRoll && (st?.turn || 0) <= 1 && <details className="fp-start-roll" open><summary>{tx('Dados de abertura (d20)')}</summary>

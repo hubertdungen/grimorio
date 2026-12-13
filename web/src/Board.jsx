@@ -390,7 +390,7 @@ export const Perm = memo(function Perm({ p, data, hl, pop, att, n, quiet, tgt })
       {p.pair && <span className="pc-pair" title={p.attacking ? tx('Atacante {n}: bloqueado pelos que têm 🛡 {n}', { n: p.pair }) : tx('Bloqueia o atacante ⚔ {n}', { n: p.pair })}>{p.attacking ? '⚔' : '🛡'} {p.pair}</span>}
       {p.moon && <span className="pc-dev" aria-hidden="true">⛰<img src={sf('https://svgs.scryfall.io/card-symbols/R.svg')} alt="" /></span>}
       {p.dormant && <span className="pc-dev" aria-hidden="true">{p.dormant.cols.map(k => <img key={k} src={sf(`https://svgs.scryfall.io/card-symbols/${k}.svg`)} alt="" />)}{p.dormant.d}/{p.dormant.need}</span>}
-      {att?.length > 0 && <div className="pc-att">{att.map(a => <div key={a.key} className={`pc-attc ${a.sel ? 'sel' : ''}`} data-z={`k:${a.key}`}><Face p={a} c={lookup(data, a.name)} /></div>)}</div>}
+      {att?.length > 0 && <div className="pc-att">{att.map(a => <div key={a.key} className={`pc-attc ${a.sel ? 'sel' : ''} ${a.picked ? 'picked' : ''}`} data-z={`k:${a.key}`}><Face p={a} c={lookup(data, a.name)} /></div>)}</div>}
       <div className="pc-rot">
         <div className={`pc-flip ${back && c?.df ? 'on' : ''} ${upside ? 'up' : ''}`}>
           <div className="pc-f">{p.faceDown && !p.hidden ? <div className="pc-back pc-known" /> : <Face p={p} c={c} />}</div>
@@ -705,9 +705,9 @@ export function TeamOrb({ ks, names = [], s, data, fx, start = 30, giant, fast, 
   // a esfera é das duas mesas: as cartas, o comandante e as cores de todos os aliados juntos (antes só as do 1.º)
   const mz = { ...zs[0], perms: zs.flatMap(z => z.perms || []), command: zs.flatMap(z => z.command || []) }, sM = { ...s, [ks[0]]: mz, sides: (s.sides || []).filter(x => !ks.slice(1).includes(x)) }
   const life = giant ? zs[0].life : zs.reduce((n, z) => n + (z.life || 0), 0), poison = giant ? zs[0].poison || 0 : Math.max(0, ...zs.map(z => z.poison || 0))
-  const lk = ks.find(k => fx.life?.p === k), hk = ks.find(k => fx.player?.p === k)
+  const lk = ks.find(k => fx.life?.p === k), hk = ks.find(k => fx.player?.p === k), sel = zs.some(z => z.sel), picked = zs.some(z => z.picked)
   return <div className={`team-orb ${mid ? `mid ${ks.map(k => `p-${k}`).join(' ')}` : ''}`} title={tx('Vida da equipa: {p}', { p: names.filter(Boolean).join(' + ') })}>
-    <Orb env={orbEnv(ks[0], sM, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], mz, data, oc, names.filter(Boolean).join(' + '))} side={ks[0]} dead={ks.map(k => s.out?.[k]).find(Boolean) || (life <= 0 ? 'dmg' : poison >= (giant ? 15 : 10) ? 'psn' : null)} />
+    <Orb env={orbEnv(ks[0], sM, data)} life={life} d={lk ? fx.life.d : 0} hit={!!hk} step={s.i} fast={fast} start={start} poison={poison} psnHit={!!hk && fx.player?.psn} pmax={giant ? 15 : 10} look={orbLook(ks[0], mz, data, oc, names.filter(Boolean).join(' + '))} side={ks[0]} sel={sel} picked={picked} dead={ks.map(k => s.out?.[k]).find(Boolean) || (life <= 0 ? 'dmg' : poison >= (giant ? 15 : 10) ? 'psn' : null)} />
     <small>{tx('Equipa')}</small></div>
 }
 // mesa compacta (useGameFocus): ☰ mostra/esconde as barras da app (áreas, deck, parar o jogo); ⋯ abre a gaveta do painel
@@ -912,7 +912,7 @@ export function OrbPick({ onChange }) {
 // completas» nas Definições da mesa desliga isto.
 const ORB = { crowd: 2 }
 export const orbLevel = () => (fpPrefs().orbCrowd === 'full' || ORB.crowd <= 2 ? 'full' : ORB.crowd <= 4 ? 'light' : 'flat')
-function Orb({ life, d, step, hit, fast, start, poison = 0, psnHit, pmax = 10, dmg = 0, look, dead = null, side, env }) {  // dead: a causa da derrota (endOut/ORB_DEATH: dmg, psn, mill, cmd, alt, lose, concede, draw)  // poison: o veneno ao lado da vida (pmax = derrota: 10, ou 15 da equipa no Two-Headed Giant)
+function Orb({ life, d, step, hit, fast, start, poison = 0, psnHit, pmax = 10, dmg = 0, look, dead = null, side, env, sel = false, picked = false }) {  // dead: a causa da derrota (endOut/ORB_DEATH: dmg, psn, mill, cmd, alt, lose, concede, draw)  // poison: o veneno ao lado da vida (pmax = derrota: 10, ou 15 da equipa no Two-Headed Giant)
   const ref = useRef(null), prev = useRef(life), [mood, setMood] = useState(''), orbRef = useRef(null), [broken, setBroken] = useState(!!dead), [charging, setCharging] = useState(false)
   useOrbPhysics(orbRef)
   // esfera 3D (Definições › padrão da mesa): o mesmo elemento, desenhado pelo orb3d.js; sem WebGL fica a clássica
@@ -995,7 +995,7 @@ function Orb({ life, d, step, hit, fast, start, poison = 0, psnHit, pmax = 10, d
     return () => { clearInterval(iv); if (el) el._beat = null }
   }, [beating, life, side])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={orbRef} data-seed={`${side}|${start}`} data-life={life} className={`orb ${low ? 'low' : ''} ${poison > 0 ? 'psnd' : ''} ${broken ? `dead dead-${dead}` : ''} ${beating && !low ? 'beating' : ''} ${charging ? 'bursting' : ''} ${rich.length ? 'rich' : ''} ${three ? 'has3d' : ''}`} data-cols={look?.cols || undefined} data-w={look?.w} data-pf={fpPrefs().orbParticles && lvl === 'full' ? '1' : undefined} data-pg={fpPrefs().orbGrain === 'fx' ? 'fx' : undefined} data-pq={lvl === 'full' ? fpPrefs().orbQuality : 'leve'} data-env={env} data-psn={poison > 0 ? Math.min(1, poison / pmax).toFixed(2) : undefined} data-rich={rich.join(' ') || undefined} style={rich.length ? { '--ab': ab.toFixed(2) } : undefined} data-mood={mood || undefined} data-t={look?.t} data-a={look?.a} aria-label={tx('{n} de vida', { n: lifeTxt(life) })}>
+    <div ref={orbRef} data-seed={`${side}|${start}`} data-life={life} className={`orb ${low ? 'low' : ''} ${poison > 0 ? 'psnd' : ''} ${broken ? `dead dead-${dead}` : ''} ${beating && !low ? 'beating' : ''} ${charging ? 'bursting' : ''} ${rich.length ? 'rich' : ''} ${three ? 'has3d' : ''} ${sel ? 'sel' : ''} ${picked ? 'picked' : ''}`} data-cols={look?.cols || undefined} data-w={look?.w} data-pf={fpPrefs().orbParticles && lvl === 'full' ? '1' : undefined} data-pg={fpPrefs().orbGrain === 'fx' ? 'fx' : undefined} data-pq={lvl === 'full' ? fpPrefs().orbQuality : 'leve'} data-env={env} data-psn={poison > 0 ? Math.min(1, poison / pmax).toFixed(2) : undefined} data-rich={rich.join(' ') || undefined} style={rich.length ? { '--ab': ab.toFixed(2) } : undefined} data-mood={mood || undefined} data-t={look?.t} data-a={look?.a} aria-label={tx('{n} de vida', { n: lifeTxt(life) })}>
       {three && <canvas ref={cvRef} className="orb3d" aria-hidden="true" />}
       {rich.includes('god') && <i className="orb-rays" aria-hidden="true" />}
       <span className="orb-in" aria-hidden="true"><i className="orb-smoke" /><i className="orb-smoke s2" /><i className="orb-fx" /></span>
@@ -1932,9 +1932,9 @@ export function Hud({ k, z, name, fmt, s, data, fx, fast, start, openZone, top, 
   const cmdDmg = Object.entries(z.cmdDmg || {}), im = useImg(), oc = useContext(OrbCtx)
   return (
     <div className={`bhud ${hand ? 'withhand' : ''}`}>
-      {!noOrb && <Orb env={orbEnv(k, s, data)} life={z.life} d={fx.life?.p === k ? fx.life.d : 0} hit={fx.player?.p === k} step={s.i} fast={fast} start={start} poison={z.poison} psnHit={fx.player?.p === k && fx.player?.psn} pmax={s.giant ? 15 : 10} dmg={s.dmg?.pl?.[k] || 0} look={orbLook(k, z, data, oc, name)} side={k}
+      {!noOrb && <Orb env={orbEnv(k, s, data)} life={z.life} d={fx.life?.p === k ? fx.life.d : 0} hit={fx.player?.p === k} step={s.i} fast={fast} start={start} poison={z.poison} psnHit={fx.player?.p === k && fx.player?.psn} pmax={s.giant ? 15 : 10} dmg={s.dmg?.pl?.[k] || 0} look={orbLook(k, z, data, oc, name)} side={k} sel={!!z.sel} picked={!!z.picked}
         dead={s.out?.[k] || (z.life <= 0 ? 'dmg' : (z.poison || 0) >= (s.giant ? 15 : 10) ? 'psn' : Object.values(z.cmdDmg || {}).some(n => n >= 21) ? 'cmd' : z.out || s.lost === k ? (z.library === 0 ? 'mill' : 'lose') : null)} />}
-      <div className="bname">
+      <div className={`bname ${z.sel ? 'sel' : ''} ${z.picked ? 'picked' : ''}`}>
         <b title={name}>{av && <PAv av={av} name={name} size={20} cls="bname-av" />}{name}</b>
         <span className="chips">
           {fmt && <span className="fmt-tag">{fmt}</span>}

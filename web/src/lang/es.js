@@ -6440,4 +6440,5 @@ export default {
   "{n} ganhou e escolhe quem começa.": "{n} ganó y elige quién empieza.",
   "Dados de abertura (d20)": "Dados iniciales (d20)",
   "Ronda {n}": "Ronda {n}",
+  "Proliferar ({c}): escolhe 0 ou mais permanentes e jogadores com marcadores (também adversários) e confirma em OK.": "Proliferar ({c}): elige 0 o más permanentes y jugadores con contadores (también rivales) y confirma en OK.",
 }

@@ -10,7 +10,7 @@ export function toPerm(c, combat, sideOf) {
   const at = combat?.find(x => x.att === c.id)
   return {
     key: String(c.id), name: c.name || '', hidden: !!c.hidden, tapped: !!c.tapped, sick: !!c.sick, token: !!c.token, flipped: !!c.flipped, col: c.col,  // col: as cores da ficha (escolher a imagem certa)
-    land: !!c.land, crewed: !!c.creature, notCre: !c.creature && !c.hidden && !c.faceDown, attachedTo: c.attachedTo != null ? String(c.attachedTo) : undefined, sel: !!c.sel, damage: c.dmg || 0, counters,
+    land: !!c.land, crewed: !!c.creature, notCre: !c.creature && !c.hidden && !c.faceDown, attachedTo: c.attachedTo != null ? String(c.attachedTo) : undefined, sel: !!c.sel, picked: !!c.picked, damage: c.dmg || 0, counters,
     pt: c.pt ? `${c.pt[0] - plus}/${c.pt[1] - plus}` : undefined, faceDown: !!c.faceDown, phased: !!c.phased, goaded: !!c.goad, copy: !!c.copy, merged: c.merged,
     set: c.set, doors: c.doors, lvl: c.lvl, solved: !!c.solved, ringb: !!c.ringb, suspect: !!c.suspect, exh: c.exh || 0, eot: !!c.eot,  // exh: exhaust/power-up já usadas; eot: sai no fim do turno  // set: a edição (a impressão certa da ficha); Salas, Classes, Casos, Anel
     attacking: at ? (!at.defc && sideOf?.(at.def)) || 'x' : undefined, atkName: at?.defc, atkKey: at?.defc ? String(at.def) : undefined, pw: c.pw, prot: c.prot, blocking: (b => (b ? String(b.att) : undefined))(combat?.find(x => x.blockers?.includes(c.id))),  // a chave do atacante: o par (⚔ n / 🛡 n) e a linha
@@ -25,7 +25,7 @@ export function zoneOf(p, combat, sideOf) {
     // comandantes: o imposto (vezes lançado) e o dano de comandante vêm do Forge (cmdrs/cdmg); fora da zona de comando = .out
     command: [...cz.filter(c => !c.emblem).map(c => ({ name: c.name, room: c.room, casts: p.cmdrs?.find(x => x.id === c.id)?.casts || 0, ...(p.cmdrs?.some(x => x.id === c.id) && { id: c.id }), ...(c.play && { play: true }) })),
       ...(p.cmdrs || []).filter(x => !cz.some(c => c.id === x.id)).map(x => ({ name: x.name, casts: x.casts || 0, out: true }))], cmdDmg: p.cdmg || {}, poison, energy, pctr, emblems: cz.filter(c => c.emblem).map(c => c.name), emText: Object.fromEntries(cz.filter(c => c.emblem && c.text).map(c => [c.name, c.text])), ring: p.ring || 0,
-    monarch: !!p.monarch, initiative: !!p.initiative, blessing: !!p.blessing, speed: p.speed || 0, out: p.lost ? p.outT || true : false, perms: (p.battlefield || []).map(c => toPerm(c, combat, sideOf)),
+    monarch: !!p.monarch, initiative: !!p.initiative, blessing: !!p.blessing, speed: p.speed || 0, sel: !!p.sel, picked: !!p.picked, out: p.lost ? p.outT || true : false, perms: (p.battlefield || []).map(c => toPerm(c, combat, sideOf)),
   }
 }
 
