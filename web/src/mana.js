@@ -195,8 +195,10 @@ export function basicsFor(data, need, n, identity) {
 // Forest) fica para quem joga: o «Pagar sozinho» do Forge escolhe as fontes à sua maneira e gastava a cor que fazia falta.
 // msg = o pedido do Forge («Pay Mana Cost: {1}{W}»), me = o jogador do estado (battlefield, mana), card(nome) -> carta
 export function obviousPay(msg, me, card) {
+  if (/phyrexian/i.test(String(msg))) return false
   const cost = (String(msg).split('\n').find(l => /\{/.test(l)) || '').match(/\{[^}]+\}/g)
   if (!cost || !me || Object.values(me.mana || {}).some(n => n > 0)) return false  // mana na reserva: escolhes tu
+  if (cost.some(t => /\/P\}$/i.test(t))) return false  // mana phyrexiana: há sempre escolha entre mana e 2 de vida
   const need = cost.reduce((a, t) => a + (/^\{\d+\}$/.test(t) ? +t.slice(1, -1) : /^\{X\}$/i.test(t) ? 0 : 1), 0)
   const sig = c => {  // as cores que uma fonte dá (pelo texto «Add …» e pelos tipos básicos)
     const d = card(c.name)

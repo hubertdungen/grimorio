@@ -12,7 +12,7 @@ import sim
 
 S = {}                      # sessão -> {owner, p, seq, state, prompt, asks, log, ended, winner, ts}
 COND = threading.Condition()
-OK_CMDS = {"ok", "cancel", "card", "player", "answer", "mana", "alpha", "undo", "concede", "state"}
+OK_CMDS = {"ok", "cancel", "card", "player", "answer", "mana", "phy", "alpha", "undo", "concede", "state"}
 IDLE = 2 * 3600             # um jogo parado há mais de 2 h fecha-se
 AFK = 300                   # mesa estrita (pessoa contra pessoa): quem deve uma decisão e não mexe há 5 min desiste
 ON_END = None               # server.py: ON_END(rate, side) quando um jogo acaba com vencedor (ratings, uma vez por jogo)
@@ -358,7 +358,7 @@ def cmd(sid, owner, c):
         s["ts"] = v["last"] = time.time()
         p = s["p"]
     try:
-        p.stdin.write((json.dumps({**{k: c[k] for k in ("c", "id", "i", "v", "color", "ab") if k in c}, **({"seat": seat} if seat else {})}) + "\n").encode())
+        p.stdin.write((json.dumps({**{k: c[k] for k in ("c", "id", "i", "v", "color", "ab", "mode") if k in c}, **({"seat": seat} if seat else {})}) + "\n").encode())
         p.stdin.flush()
     except (BrokenPipeError, OSError):
         raise ValueError("O jogo já acabou.")

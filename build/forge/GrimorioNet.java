@@ -279,8 +279,18 @@ public class GrimorioNet {
                         try { if (cv != null) ctl().selectCard(cv, null, null); } finally { wantAb = null; }
                         break;
                     }
-                    case "player": { GameView gv = getGameView(); int pi = c.get("i").getAsInt(); if (gv != null && pi >= 0 && pi < gv.getPlayers().size()) ctl().selectPlayer(gv.getPlayers().get(pi), null); break; }
+                    case "player": {
+                        GameView gv = getGameView();
+                        int pi = c.get("i").getAsInt();
+                        if (gv != null && pi >= 0 && pi < gv.getPlayers().size()) {
+                            PlayerView pv = gv.getPlayers().get(pi);
+                            if (handlePlayerPay(pv)) break;
+                            ctl().selectPlayer(pv, null);
+                        }
+                        break;
+                    }
                     case "mana": { int mc = "WUBRGC".indexOf(c.get("color").getAsString()); if (mc >= 0) ctl().useMana(forge.card.MagicColor.WUBRGC[mc]); break; }
+                    case "phy": { handlePhyCommand(c); break; }
                     case "alpha": ctl().alphaStrike(); break;
                     case "undo": ctl().undoLastAction(); break;
                     case "concede": {  // mesa estrita: desiste o jogador deste lugar (pelo nome); antes do jogo começar (moeda) o
@@ -300,6 +310,7 @@ public class GrimorioNet {
                 e.printStackTrace();
             } finally {
                 busy.decrementAndGet();
+                try { syncAndBuildPhyJson(); } catch (Exception e) { }
                 // os estados mandados durante o clique levaram as jogáveis de antes (busy): virar um terreno para mana
                 // deixava a criatura que agora dá para pagar sem brilho até à próxima mudança; o estado volta a ir, já certo
                 dirty = true;
@@ -502,6 +513,267 @@ public class GrimorioNet {
         }
         volatile String wantAb;
         Map<Integer, Set<String>> pwOk = new HashMap<>();  // planeswalker meu -> descrições das habilidades de lealdade que dá para ativar agora
+        static final java.lang.reflect.Field F_IPM_COST, F_IPM_LIFE, F_IPM_PLAYER, F_IPM_SA, F_IPM_EFFECT;
+        static final java.lang.reflect.Method M_IPM_INVAL, M_IPM_FINISHED;
+        static {
+            try {
+                Class<?> c = forge.gamemodes.match.input.InputPayMana.class;
+                F_IPM_COST = c.getDeclaredField("manaCost"); F_IPM_COST.setAccessible(true);
+                F_IPM_LIFE = c.getDeclaredField("phyLifeToLose"); F_IPM_LIFE.setAccessible(true);
+                F_IPM_PLAYER = c.getDeclaredField("player"); F_IPM_PLAYER.setAccessible(true);
+                F_IPM_SA = c.getDeclaredField("saPaidFor"); F_IPM_SA.setAccessible(true);
+                F_IPM_EFFECT = c.getDeclaredField("effect"); F_IPM_EFFECT.setAccessible(true);
+                M_IPM_INVAL = c.getDeclaredMethod("invalidateAutoPayManaSources"); M_IPM_INVAL.setAccessible(true);
+                M_IPM_FINISHED = forge.gamemodes.match.input.InputBase.class.getDeclaredMethod("isFinished"); M_IPM_FINISHED.setAccessible(true);
+            } catch (Exception e) { throw new ExceptionInInitializerError(e); }
+        }
+
+        static class PhySym {
+            final forge.card.mana.ManaCostShard shard;
+            String mode = "mana";  // "mana" | "life" | "paid_mana"
+            PhySym(forge.card.mana.ManaCostShard shard) { this.shard = shard; }
+        }
+        final Object payLock = new Object();
+        forge.gamemodes.match.input.InputPayMana curPayInput = null;
+        forge.game.spellability.SpellAbility curPaySa = null;
+        final List<PhySym> phySyms = new ArrayList<>();
+
+        forge.gamemodes.match.input.Input activeInput() {
+            Object c = getGameController();
+            return (c instanceof forge.player.PlayerControllerHuman h) ? h.getInputQueue().getInput() : null;
+        }
+        static forge.game.mana.ManaCostBeingPaid ipmCost(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return (forge.game.mana.ManaCostBeingPaid) F_IPM_COST.get(ipm); } catch (Exception e) { return null; }
+        }
+        static int ipmLife(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return F_IPM_LIFE.getInt(ipm); } catch (Exception e) { return 0; }
+        }
+        static void setIpmLife(forge.gamemodes.match.input.InputPayMana ipm, int v) {
+            try { F_IPM_LIFE.setInt(ipm, v); } catch (Exception e) { /* ignore */ }
+        }
+        static forge.game.player.Player ipmPlayer(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return (forge.game.player.Player) F_IPM_PLAYER.get(ipm); } catch (Exception e) { return null; }
+        }
+        static forge.game.spellability.SpellAbility ipmSa(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return (forge.game.spellability.SpellAbility) F_IPM_SA.get(ipm); } catch (Exception e) { return null; }
+        }
+        static boolean ipmEffect(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return F_IPM_EFFECT.getBoolean(ipm); } catch (Exception e) { return false; }
+        }
+        static void ipmInvalidate(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { M_IPM_INVAL.invoke(ipm); } catch (Exception e) { /* ignore */ }
+        }
+        static boolean ipmFinished(forge.gamemodes.match.input.InputPayMana ipm) {
+            try { return (Boolean) M_IPM_FINISHED.invoke(ipm); } catch (Exception e) { return false; }
+        }
+        static void syncSpentPhyrexian(forge.game.spellability.SpellAbility sa, List<PhySym> syms) {
+            if (sa == null) return;
+            sa.setSpendPhyrexianMana(false);
+            for (PhySym s : syms) if ("life".equals(s.mode)) sa.setSpendPhyrexianMana(true);
+        }
+        static forge.game.mana.Mana popPayingManaForShard(forge.game.spellability.SpellAbility sa, forge.card.mana.ManaCostShard shard) {
+            if (sa == null) return null;
+            List<forge.game.mana.Mana> pm = sa.getPayingMana();
+            byte mask = shard.getColorMask();
+            for (int i = pm.size() - 1; i >= 0; i--) if ((pm.get(i).getColor() & mask) != 0) return pm.remove(i);
+            return pm.isEmpty() ? null : pm.remove(pm.size() - 1);
+        }
+        JsonObject syncAndBuildPhyJson() {
+            synchronized (payLock) {
+                forge.gamemodes.match.input.Input inp = activeInput();
+                if (!(inp instanceof forge.gamemodes.match.input.InputPayMana ipm) || ipmFinished(ipm) || ipm.isPaid()) {
+                    if (curPayInput != null) {
+                        if (!curPayInput.isPaid() && curPaySa != null) curPaySa.setSpendPhyrexianMana(false);
+                        curPayInput = null; curPaySa = null; phySyms.clear();
+                    }
+                    return null;
+                }
+                forge.game.mana.ManaCostBeingPaid mc = ipmCost(ipm);
+                forge.game.player.Player pl = ipmPlayer(ipm);
+                forge.game.spellability.SpellAbility sa = ipmSa(ipm);
+                if (mc == null || pl == null || sa == null) return null;
+                if (ipm != curPayInput) {
+                    if (curPayInput != null && !curPayInput.isPaid() && curPaySa != null) curPaySa.setSpendPhyrexianMana(false);
+                    curPayInput = ipm;
+                    curPaySa = sa;
+                    phySyms.clear();
+                    if (ipmLife(ipm) == 0) sa.setSpendPhyrexianMana(false);
+                    for (forge.card.mana.ManaCostShard sh : mc.getUnpaidShards()) {
+                        if (sh.isPhyrexian()) phySyms.add(new PhySym(sh));
+                    }
+                } else {
+                    // sincroniza «mana» vs «paid_mana» com o que o jogador pagou por terrenos/reserva
+                    Set<forge.card.mana.ManaCostShard> seen = new HashSet<>();
+                    for (PhySym s : phySyms) seen.add(s.shard);
+                    for (forge.card.mana.ManaCostShard sh : seen) {
+                        int u = mc.getUnpaidShards(sh);
+                        int nMana = 0;
+                        for (PhySym s : phySyms) if (s.shard == sh && "mana".equals(s.mode)) nMana++;
+                        if (nMana > u) {
+                            int diff = nMana - u;
+                            for (int i = phySyms.size() - 1; i >= 0 && diff > 0; i--) {
+                                PhySym s = phySyms.get(i);
+                                if (s.shard == sh && "mana".equals(s.mode)) { s.mode = "paid_mana"; diff--; }
+                            }
+                        } else if (u > nMana) {
+                            int diff = u - nMana;
+                            for (PhySym s : phySyms) {
+                                if (diff <= 0) break;
+                                if (s.shard == sh && "paid_mana".equals(s.mode)) { s.mode = "mana"; diff--; }
+                            }
+                        }
+                    }
+                }
+                int life = ipmLife(ipm);
+                boolean canLife = pl.canPayLife(life + 2, ipmEffect(ipm), sa);
+                boolean blackLife = pl.hasKeyword("PayLifeInsteadOf:B") && mc.hasAnyKind(4);
+                if (phySyms.isEmpty() && life == 0 && !blackLife) return null;
+                JsonObject phy = new JsonObject();
+                phy.addProperty("life", life);
+                phy.addProperty("canLife", canLife);
+                if (blackLife) phy.addProperty("blackLife", true);
+                JsonArray arr = new JsonArray();
+                for (int i = 0; i < phySyms.size(); i++) {
+                    PhySym s = phySyms.get(i);
+                    JsonObject so = new JsonObject();
+                    so.addProperty("i", i);
+                    so.addProperty("s", s.shard.toString());
+                    so.addProperty("c", s.shard.toString().replace("/P}", "}"));
+                    so.addProperty("mode", s.mode);
+                    arr.add(so);
+                }
+                phy.add("syms", arr);
+                return phy;
+            }
+        }
+        boolean handlePlayerPay(PlayerView pv) {
+            synchronized (payLock) {
+                if (syncAndBuildPhyJson() == null) return false;
+                if (!(activeInput() instanceof forge.gamemodes.match.input.InputPayMana ipm)) return false;
+                forge.game.player.Player pl = ipmPlayer(ipm);
+                if (pl == null || pv == null || pl.getId() != pv.getId()) return false;
+                if (phySyms.isEmpty()) return false;  // ex.: K'rrik (PayLifeInsteadOf:B) — segue para selectPlayer
+                int idx = -1;
+                for (int i = 0; i < phySyms.size(); i++) if ("mana".equals(phySyms.get(i).mode)) { idx = i; break; }
+                if (idx < 0) {
+                    if (pl.hasKeyword("PayLifeInsteadOf:B") && ipmCost(ipm) != null && ipmCost(ipm).hasAnyKind(4)) return false;
+                    for (int i = 0; i < phySyms.size(); i++) if ("paid_mana".equals(phySyms.get(i).mode)) { idx = i; break; }
+                }
+                if (idx < 0) return true;
+                applyPhyMode(ipm, idx, "life");
+                return true;
+            }
+        }
+        void handlePhyCommand(JsonObject c) {
+            synchronized (payLock) {
+                if (syncAndBuildPhyJson() == null) return;
+                if (!(activeInput() instanceof forge.gamemodes.match.input.InputPayMana ipm)) return;
+                int idx = c.has("i") ? c.get("i").getAsInt() : -1;
+                if (idx < 0 || idx >= phySyms.size()) return;
+                String cur = phySyms.get(idx).mode;
+                String target = c.has("mode") ? c.get("mode").getAsString() : ("life".equals(cur) ? "mana" : "life");
+                applyPhyMode(ipm, idx, target);
+            }
+        }
+        void applyPhyMode(forge.gamemodes.match.input.InputPayMana ipm, int idx, String target) {
+            forge.game.mana.ManaCostBeingPaid mc = ipmCost(ipm);
+            forge.game.player.Player pl = ipmPlayer(ipm);
+            forge.game.spellability.SpellAbility sa = ipmSa(ipm);
+            if (mc == null || pl == null || sa == null) return;
+            PhySym sym = phySyms.get(idx);
+            int curLife = ipmLife(ipm);
+            boolean eff = ipmEffect(ipm);
+            if ("life".equals(target)) {
+                if ("life".equals(sym.mode)) return;
+                if (!pl.canPayLife(curLife + 2, eff, sa)) {
+                    JsonObject fl = new JsonObject(); fl.addProperty("t", "msg"); fl.addProperty("title", "Não é possível pagar 2 de vida"); fl.addProperty("msg", "Vida insuficiente ou um efeito em jogo impede pagar vida."); send(fl);
+                    return;
+                }
+                if ("mana".equals(sym.mode)) {
+                    if (mc.getUnpaidShards(sym.shard) <= 0) return;
+                    mc.decreaseShard(sym.shard, 1);
+                } else if ("paid_mana".equals(sym.mode)) {
+                    forge.game.mana.Mana refunded = popPayingManaForShard(sa, sym.shard);
+                    if (refunded == null) return;
+                    pl.getManaPool().addMana(refunded);
+                }
+                setIpmLife(ipm, curLife + 2);
+                sym.mode = "life";
+                syncSpentPhyrexian(sa, phySyms);
+                ipmInvalidate(ipm);
+                ipm.showMessage();
+                dirty = true;
+            } else if ("mana".equals(target)) {
+                if ("mana".equals(sym.mode)) {
+                    // se já há mana compatível na reserva, usa-a para pagar este símbolo
+                    byte mask = sym.shard.getColorMask();
+                    for (int k = 0; k < 5; k++) {
+                        byte mcColor = forge.card.MagicColor.WUBRGC[k];
+                        if ((mask & mcColor) != 0 && pl.getManaPool().getAmountOfColor(mcColor) > 0) {
+                            ctl().useMana(mcColor);
+                            dirty = true;
+                            return;
+                        }
+                    }
+                    return;
+                }
+                if ("life".equals(sym.mode)) {
+                    mc.increaseShard(sym.shard, 1);
+                    setIpmLife(ipm, Math.max(0, curLife - 2));
+                    sym.mode = "mana";
+                    syncSpentPhyrexian(sa, phySyms);
+                    ipmInvalidate(ipm);
+                    ipm.showMessage();
+                    dirty = true;
+                } else if ("paid_mana".equals(sym.mode)) {
+                    forge.game.mana.Mana refunded = popPayingManaForShard(sa, sym.shard);
+                    if (refunded == null) return;
+                    pl.getManaPool().addMana(refunded);
+                    mc.increaseShard(sym.shard, 1);
+                    sym.mode = "mana";
+                    ipmInvalidate(ipm);
+                    ipm.showMessage();
+                    dirty = true;
+                }
+            }
+        }
+
+        // jogabilidade real do humano: inclui pagamento exato a 2 de vida e combinações de mana + vida em custos phyrexianos
+        static boolean canPayHuman(forge.game.spellability.SpellAbility sa, forge.game.player.Player me) {
+            if (forge.ai.ComputerUtilMana.canPayManaCost(sa, me, 0, false)) return true;
+            forge.game.cost.Cost cost = sa.getPayCosts();
+            if (cost == null || !cost.hasManaCost()) return false;
+            forge.game.cost.CostPartMana pm = cost.getCostMana();
+            if (pm == null) return false;
+            forge.card.mana.ManaCost mc = pm.getManaCostFor(sa);
+            if (mc == null || !mc.hasPhyrexian()) return false;
+            forge.game.mana.ManaCostBeingPaid mbp = new forge.game.mana.ManaCostBeingPaid(mc);
+            forge.game.cost.CostAdjustment.adjust(mbp, sa, me, new forge.game.card.CardCollection(), true, false);
+            if (!mbp.containsPhyrexianMana()) return false;
+            List<forge.card.mana.ManaCostShard> phys = new ArrayList<>();
+            for (forge.card.mana.ManaCostShard sh : mbp.getUnpaidShards()) if (sh.isPhyrexian()) phys.add(sh);
+            int n = Math.min(phys.size(), 6);
+            for (int k = 1; k <= n; k++) {
+                if (!me.canPayLife(2 * k, false, sa)) break;
+                for (int mask = 1; mask < (1 << n); mask++) {
+                    if (Integer.bitCount(mask) != k) continue;
+                    forge.game.mana.ManaCostBeingPaid copy = new forge.game.mana.ManaCostBeingPaid(mbp);
+                    for (int i = 0; i < n; i++) if ((mask & (1 << i)) != 0) copy.decreaseShard(phys.get(i), 1);
+                    if (forge.ai.ComputerUtilMana.canPayManaCost(copy, sa, me, false)) return true;
+                }
+            }
+            if (phys.size() > 6) {
+                forge.game.mana.ManaCostBeingPaid copy = new forge.game.mana.ManaCostBeingPaid(mbp);
+                int paid = 0;
+                for (forge.card.mana.ManaCostShard sh : phys) {
+                    if (!me.canPayLife(paid + 2, false, sa)) break;
+                    copy.decreaseShard(sh, 1);
+                    paid += 2;
+                    if (forge.ai.ComputerUtilMana.canPayManaCost(copy, sa, me, false)) return true;
+                }
+            }
+            return false;
+        }
         Set<Integer> playableOnce() {
             pwOk = new HashMap<>();
             Set<Integer> out = new HashSet<>();
@@ -519,11 +791,11 @@ public class GrimorioNet {
                 for (forge.game.card.Card c : z == ZoneType.Library ? (lib.isEmpty() ? List.<forge.game.card.Card>of() : List.of(lib.iterator().next())) : new ArrayList<>(me.getCardsIn(z)))  // da biblioteca, só o topo
                     for (forge.game.spellability.SpellAbility sa : new ArrayList<>(c.getAllPossibleAbilities(me, true))) {
                         if (sa.isManaAbility()) continue;
-                        if (sa.isLandAbility() || forge.ai.ComputerUtilMana.canPayManaCost(sa, me, 0, false)) { out.add(c.getId()); break; }
+                        if (sa.isLandAbility() || canPayHuman(sa, me)) { out.add(c.getId()); break; }
                     }
             for (forge.game.card.Card c : new ArrayList<>(me.getCardsIn(ZoneType.Battlefield)))  // planeswalkers: brilham com uma habilidade de lealdade por usar
                 if (c.isPlaneswalker()) for (forge.game.spellability.SpellAbility sa : new ArrayList<>(c.getAllPossibleAbilities(me, true)))
-                    if (sa.isPwAbility() && forge.ai.ComputerUtilMana.canPayManaCost(sa, me, 0, false)) { out.add(c.getId()); pwOk.computeIfAbsent(c.getId(), k -> new HashSet<>()).add(sa.getDescription()); }
+                    if (sa.isPwAbility() && canPayHuman(sa, me)) { out.add(c.getId()); pwOk.computeIfAbsent(c.getId(), k -> new HashSet<>()).add(sa.getDescription()); }
             return out;
         }
 
@@ -557,14 +829,18 @@ public class GrimorioNet {
                     }
                 }
             } catch (Exception e) { System.err.println("selPlayers: " + e); }
+            JsonObject phy = null;
+            try { phy = syncAndBuildPhyJson(); } catch (Exception e) { System.err.println("phy: " + e); }
+            if (phy != null) o.add("phy", phy);
             for (PlayerView p : gv.getPlayers()) {
                 JsonObject po = new JsonObject();
                 po.addProperty("id", p.getId());
                 po.addProperty("name", p.getLobbyPlayerName());
                 po.addProperty("life", p.getLife());
                 po.addProperty("ai", p.isAI());
-                po.addProperty("me", me != null && p.getId() == me.getId());
-                if (selPlayers.contains(p.getId())) po.addProperty("sel", true);
+                boolean isMe = me != null && p.getId() == me.getId();
+                po.addProperty("me", isMe);
+                if (selPlayers.contains(p.getId()) || (isMe && phy != null && phy.get("canLife").getAsBoolean())) po.addProperty("sel", true);
                 if (hlPlayers.contains(p.getId())) po.addProperty("picked", true);
                 if (p.getHasLost()) {  // saiu do jogo (mesa de 3+: o jogo continua entre os outros)
                     LOST.putIfAbsent(p.getLobbyPlayerName(), gv.getTurn());
@@ -749,6 +1025,8 @@ public class GrimorioNet {
             o.addProperty("msg", msg);
             if (card != null) o.addProperty("card", card.getId()); else o.remove("card");
             if (card != null && mayView(card)) o.addProperty("cardName", card.getCurrentState().getName()); else o.remove("cardName");  // vigiar/vidência de 1: a carta vem da biblioteca
+            JsonObject phy = null; try { phy = syncAndBuildPhyJson(); } catch (Exception e) { }
+            if (phy != null) o.add("phy", phy); else o.remove("phy");
             lastPrompt = o;
             send(o);
         }
@@ -760,6 +1038,8 @@ public class GrimorioNet {
             JsonObject b1 = new JsonObject(); b1.addProperty("label", l1); b1.addProperty("on", e1); b1.addProperty("c", "ok"); b.add(b1);
             JsonObject b2 = new JsonObject(); b2.addProperty("label", l2); b2.addProperty("on", e2); b2.addProperty("c", "cancel"); b.add(b2);
             o.add("buttons", b);
+            JsonObject phy = null; try { phy = syncAndBuildPhyJson(); } catch (Exception e) { }
+            if (phy != null) o.add("phy", phy); else o.remove("phy");
             lastPrompt = o;
             send(o);
         }

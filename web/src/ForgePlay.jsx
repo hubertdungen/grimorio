@@ -54,7 +54,7 @@ function endWhy(out) {
 // bloqueadores, os cliques viravam bloqueios
 const ATK_ASK = m => !!m && !/^(Priority:|Waiting for)/.test(m) && /Declare attackers|Select creatures to attack/i.test(m)
 const BLK_ASK = m => !!m && !/^(Priority:|Waiting for)/.test(m) && /Declare blockers|Select creatures to block/i.test(m)
-function promptText(msg, st, me, short, rq) {  // short: a barra da mesa compacta (o pedido de sempre em poucas palavras); rq: o pedido lido (fpask.js)
+function promptText(msg, st, me, short, rq, phy) {  // short: a barra da mesa compacta (o pedido de sempre em poucas palavras); rq: o pedido lido (fpask.js)
   const m = String(msg || '')
   if (!m) return ''
   if (/^Priority:/.test(m)) {
@@ -96,7 +96,11 @@ function promptText(msg, st, me, short, rq) {  // short: a barra da mesa compact
     return pws ? `${who} ${tx('Para atacar um planeswalker ou uma batalha, toca nele primeiro (ou larga a criatura em cima dele); toca na esfera dele para voltar a atacar o jogador.')}` : who
   }
   if (/Declare blockers|Select creatures to block/i.test(m)) return tx('Bloquear: clica no atacante e depois na tua criatura que bloqueia; OK no fim.')
-  if (/Pay Mana Cost|Pay mana cost/i.test(m)) return `${tx('Paga: toca nos terrenos ou na mana da reserva.')} ${m.split('\n').find(l => /\{/.test(l)) || ''}`
+  if (/Pay Mana Cost|Pay mana cost/i.test(m)) {
+    const raw = (m.split('\n').find(l => /\{/.test(l)) || '').replace(/\s*\(\d+\s+life paid for phyrexian mana\)/i, '').trim()
+    if (phy?.syms?.length || /phyrexian/i.test(m)) return `${tx('Paga cada símbolo phyrexiano com mana ou 2 de vida (alterna abaixo ou toca na tua esfera).')} ${raw}`
+    return `${tx('Paga: toca nos terrenos ou na mana da reserva.')} ${raw}`
+  }
   return m
 }
 
@@ -908,7 +912,10 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     const fast = /\bInstant\b/.test(t) || /^Flash\b/im.test(o)
     if (!fast && (!myTurn || !main || !empty)) return say(tx('Não é instantâneo: só na tua fase principal, com a pilha vazia.'))
     const lands = (me?.battlefield || []).filter(x => x.land && !x.tapped).length, pool = Object.values(me?.mana || {}).reduce((a, n) => a + n, 0)
-    if (d?.cmc != null && lands + pool < d.cmc) return say(tx('Falta mana: custa {n} e tens {m} por usar (terrenos por virar e reserva).', { n: d.cmc, m: lands + pool }))
+    if (d?.cmc != null && lands + pool < d.cmc) {
+      if (/\/P\}/i.test(d.mc || '') && (me?.life ?? 0) < 2) return say(tx('Falta mana e tens menos de 2 de vida para pagar mana phyrexiana.'))
+      return say(tx('Falta mana: custa {n} e tens {m} por usar (terrenos por virar e reserva).', { n: d.cmc, m: lands + pool }))
+    }
     if (me?.top?.id === id) return say(tx('Do topo da biblioteca só se joga o que uma carta tua deixa (Courser of Kruphix: terrenos; Future Sight, Bolas\'s Citadel: tudo), e só quando o Forge o permite agora.'))
     if (/\btarget\b/i.test(o)) return say(tx('Talvez não haja um alvo válido para ela agora (ou falte a cor certa de mana).'))
     return say(tx('O Forge não a deixa jogar agora: falta a cor certa de mana ou uma condição da carta.'))
@@ -988,7 +995,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const autoAct = x => {  // o que a mesa faz sozinha neste estado: {k (uma vez só), c, ms} ou nada
     const p = x?.prompt, b0 = (p?.buttons || []).filter(b => b.label)[0], P = fpPrefs(), lc = lastCast.current, msg = p?.msg || ''
     if (!p || x.asks?.length || x.ended) return null
-    if (P.autopay && /Pay Mana Cost/i.test(msg) && b0?.label === 'Auto' && b0.on && lc && p.card === lc.id && Date.now() - lc.t < 20000 && obviousPay(msg, (x.state?.players || []).find(q => q.me), n => lookup(data, n))) return { k: `pay${lc.t}`, c: { c: 'ok' }, ms: 120 }
+    if (P.autopay && /Pay Mana Cost/i.test(msg) && !p?.phy?.syms?.length && !x.state?.phy?.syms?.length && !/phyrexian/i.test(msg) && b0?.label === 'Auto' && b0.on && lc && p.card === lc.id && Date.now() - lc.t < 20000 && obviousPay(msg, (x.state?.players || []).find(q => q.me), n => lookup(data, n))) return { k: `pay${lc.t}`, c: { c: 'ok' }, ms: 120 }
     const top = x.state?.stack?.[0], meId = (x.state?.players || []).find(q => q.me)?.id
     if (P.autoresolve && /^Priority:/.test(msg) && top && top.by === meId && b0?.c === 'ok' && b0.on) return { k: `res${x.state.stack.length}|${top.card}|${top.text}`, c: { c: 'ok' }, ms: 650 }
     return null
@@ -1361,7 +1368,27 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
         <FCard c={{ id: x.id, name: nm || '', hidden: !nm, sel: true, picked: !!c?.picked }} data={data} /><span><b>{nm || tx('Carta escondida')}</b>{(host || own) && <em>{[own && (own === me ? tx('tua') : tx('dele')), host && tx('presa a {c}', { c: host.name })].filter(Boolean).join(' · ')}</em>}</span></div> })}</div></div>
   // a escolher alvos (Path to Exile em resposta a um Counterspell…): a pilha em cima da mesa fica transparente e deixa passar os
   // cliques e o arrastar para as cartas por baixo, que ficam assinaladas
-  const aiming = sel.size > 0 || players.some(p => p.sel) || /\btarget\b|assinaladas|proliferate/i.test(pr?.msg || '')
+  const payingMana = /Pay Mana Cost|Pay mana cost/i.test(pr?.msg || '')
+  const phy = payingMana ? (pr?.phy || st?.phy || null) : null
+  const phyPick = phy?.syms?.length > 0 && <div className="fp-phy" role="group" aria-label={tx('Mana phyrexiana')}>
+    <div className="fp-phy-row">{phy.syms.map(s => (
+      <span key={s.i} className="fp-phy-item">
+        <span className="fp-phy-sym"><Syms text={s.s} /></span>
+        <span className="fp-phy-seg">
+          <button type="button" className={`fp-phy-btn ${s.mode === 'mana' || s.mode === 'paid_mana' ? 'on' : ''} ${s.mode === 'paid_mana' ? 'paid' : ''}`}
+            onClick={() => send({ c: 'phy', i: s.i, mode: 'mana' })} title={s.mode === 'paid_mana' ? tx('Pago com mana (clica para devolver à reserva)') : tx('Pagar este símbolo com mana')}>
+            <Syms text={s.c} />{s.mode === 'paid_mana' ? ` ✓` : ''}</button>
+          <button type="button" className={`fp-phy-btn life ${s.mode === 'life' ? 'on' : ''}`}
+            disabled={s.mode !== 'life' && !phy.canLife}
+            onClick={() => send({ c: 'phy', i: s.i, mode: s.mode === 'life' ? 'mana' : 'life' })}
+            title={s.mode === 'life' ? tx('A pagar 2 de vida (clica para voltar a mana)') : phy.canLife ? tx('Pagar este símbolo com 2 de vida') : tx('Não podes pagar mais 2 de vida')}>
+            ❤ −2</button>
+        </span>
+      </span>))}</div>
+    {phy.life > 0 && <small className="fp-phy-life">{tx('Vida a pagar: −{n}', { n: phy.life })}</small>}
+    {!phy.canLife && phy.syms.some(s => s.mode !== 'life') && <small className="fp-phy-warn">{tx('Sem 2 de vida disponíveis ou efeito impede pagar vida.')}</small>}
+  </div>
+  const aiming = !payingMana && (sel.size > 0 || players.some(p => p.sel) || /\btarget\b|assinaladas|proliferate/i.test(pr?.msg || ''))
   // o Forge mostra uma carta que não está à vista na mesa (vigiar/vidência de 1, do topo da biblioteca) e pede um de dois
   // botões: a carta vem em grande, ao centro, com as duas escolhas por extenso
   const reveal = !ask && pr?.cardName && pr.card != null && !byId.has(pr.card) && btns.filter(b => b.on).length === 2 && btns.some(b => /^(Library|Graveyard|Top|Bottom)$/.test(b.label)) ? pr : null  // só vigiar/vidência (o pagamento também traz a carta e tem de deixar clicar nos terrenos)  // já escolhidas nesta escolha do Forge (sacrificar 2…): moldura dourada
@@ -1553,9 +1580,9 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       {drawerBot}
       {(touchDev || compact) && <div className={`fp-actbar ${pr && btns.some(b => b.on) ? 'mine' : ''}`}>  {/* telemóvel/tablet: o pedido e OK/Cancelar sempre à vista, por baixo da mesa */}
         {compact && <GameMenuBtns chrome={chrome} setChrome={setChrome} side={sideOpen} setSide={setSideOpen} />}
-        <p className={`${promptOpen || blockBox || atkBox ? 'open' : ''} ${/^Priority:/.test(pr?.msg || '') && !st.stack?.length && !blockBox && !atkBox ? 'routine' : ''}`} onClick={() => setPromptOpen(x => !x)}><Syms text={promptText(pr?.msg, st, me, compact, rq)} />{blockBox}{atkBox}</p>
+        <p className={`${promptOpen || blockBox || atkBox ? 'open' : ''} ${/^Priority:/.test(pr?.msg || '') && !st.stack?.length && !blockBox && !atkBox ? 'routine' : ''}`} onClick={() => setPromptOpen(x => !x)}><Syms text={promptText(pr?.msg, st, me, compact, rq, phy)} />{blockBox}{atkBox}</p>
         {promptOpen && <ForWhat rq={rq} data={data} />}
-        {startChoices}{unstick}{selPick}
+        {startChoices}{unstick}{selPick}{phyPick}
         {mana.length > 0 && <span className="fp-pool">{mana.map(([k, n]) => <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} />)}</span>}
         <span className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{BTN[b.label] || b.label}</button>)}</span>
         {clockUi}
@@ -1567,12 +1594,13 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
         <div className="fp-zoom">{zc ? <img key={zc.n} className="fp-zin" src={im(zc, 'normal')} alt={zc.n} /> : <p className="muted small">{isTouch() ? tx('Toca e mantém numa carta para a veres em grande.') : tx('Passa o rato por uma carta (no tablet: toca e mantém) para a veres em grande.')}</p>}</div>
         <div className={`fp-prompt ${pr && btns.some(b => b.on) ? 'mine' : ''}`}>
           {pr?.msg && !OWN_PROMPT.test(pr.msg) && <ForWhat rq={rq} data={data} />}
-          <p><Syms text={promptText(pr?.msg, st, me, false, rq)} /></p>
+          <p><Syms text={promptText(pr?.msg, st, me, false, rq, phy)} /></p>
           {blockBox}{atkBox}
           {clockUi}
           {startChoices}
           {unstick}
           {selPick}
+          {phyPick}
           <div className="row-btns">{!startingPick && btns.map((b, k) => { const mass = MASS_BTN.test(b.label); return <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)} title={isTouch() || mass ? undefined : k === 0 ? 'Enter' : b.label === 'End Turn' ? 'Shift+Enter' : 'Esc'}>{BTN[b.label] || b.label}{!mass && <> <kbd>{k === 0 ? '⏎' : b.label === 'End Turn' ? '⇧⏎' : 'Esc'}</kbd></>}</button> })}</div>
           {mana.length > 0 && <span className="fp-pool" title={tx('Reserva de mana: clica para a usar')}>{mana.map(([k, n]) => (
             <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} title={tx('Usar esta mana')} />))}</span>}

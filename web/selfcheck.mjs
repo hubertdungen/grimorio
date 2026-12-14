@@ -1023,6 +1023,10 @@ import { search as searchCards } from './src/data.js'
   assert.equal(obviousPay('Pay Mana Cost: {1}', { mana: { W: 1 }, battlefield: [{ name: 'Plains' }] }, card), false, 'mana na reserva: escolhes tu')
   assert.equal(obviousPay('Pay Mana Cost: {W}', me('Plains', 'Forest'), card), true, '{W}: só a Plains serve')
   assert.equal(obviousPay('Pay Mana Cost: {W}', me('Plains', 'Savannah'), n => n === 'Savannah' ? { o: '({T}: Add {G} or {W}.)', t: 'Land — Forest Plains' } : D[n]), false, '{W}: Plains ou um terreno duplo')
+  assert.equal(obviousPay('Pay Mana Cost: {G/P}', me('Forest'), card), false, '{G/P}: escolha entre {G} e 2 de vida')
+  assert.equal(obviousPay('Pay Mana Cost: {1}{B/P}{B/P}', me('Plains', 'Plains', 'Plains'), card), false, '{1}{B/P}{B/P}: símbolos phyrexianos nunca pagam sozinhos')
+  assert.equal(obviousPay('Pay Mana Cost: {2}{U}{G}{G/U/P}', me('Forest', 'Forest', 'Forest', 'Forest', 'Forest'), card), false, 'híbrido phyrexiano nunca paga sozinho')
+  assert.equal(obviousPay('Pay Mana Cost: {1} (4 life paid for phyrexian mana)', me('Plains'), card), false, 'a alternar mana phyrexiana não paga sozinho')
   console.log('selfcheck pagar sozinho ok')
 }
 { // Two-Headed Giant: turnos da equipa (os parceiros seguidos contam como um) e veneno partilhado

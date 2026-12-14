@@ -49,3 +49,22 @@
 .fp-opts:not(:has(> :not(.fp-optl))) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
 .fp-opts > .fp-optl { white-space: normal; overflow-wrap: anywhere; min-height: 44px; line-height: 1.3; }
 .fp-optl.short { opacity: .5; }
+
+/* pagamento de mana phyrexiana por símbolo (mana ou 2 de vida, alternável antes de concluir) */
+.fp-phy { display: grid; gap: 6px; padding: 6px 8px; border-radius: 10px; border: 1px solid #38bdf844; background: #0f172a99; }
+.fp-phy-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fp-phy-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 8px; background: #ffffff0a; border: 1px solid #ffffff1c; }
+.fp-phy-sym { display: inline-flex; align-items: center; }
+.fp-phy-sym .sym { width: 18px; height: 18px; }
+.fp-phy-seg { display: inline-flex; gap: 3px; }
+.fp-phy-btn { display: inline-flex; align-items: center; gap: 3px; min-height: 30px; padding: 2px 8px; border-radius: 6px; border: 1px solid #ffffff26; background: #ffffff0e; color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fp-phy-btn .sym { width: 14px; height: 14px; }
+.fp-phy-btn:hover:not(:disabled) { border-color: var(--cyan); background: #38bdf822; }
+.fp-phy-btn.on { border-color: var(--cyan); background: #38bdf833; color: #fff; }
+.fp-phy-btn.on.paid { border-color: #22c55e; background: #22c55e33; }
+.fp-phy-btn.life.on { border-color: #f87171; background: #ef444438; color: #fee2e2; }
+.fp-phy-btn:disabled { opacity: .4; cursor: not-allowed; }
+.fp-phy-life { font-size: 11.5px; font-weight: 600; color: #fca5a5; }
+.fp-phy-warn { font-size: 11.5px; color: var(--muted); }
+.fp-actbar .fp-phy { margin: 2px 0; padding: 4px 6px; width: 100%; }
+@media (pointer: coarse) { .fp-phy-btn { min-height: 36px; padding: 4px 9px; font-size: 13px; } }
