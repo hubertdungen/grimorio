@@ -1559,3 +1559,8 @@ import { ptExplain } from './src/game.js'
   assert.deepEqual(placesOf({ winner: 'a', teams: { a: '1', b: '2', c: '1', d: '2' } }, ['a', 'b', 'c', 'd']), { a: 1, b: 2, c: 1, d: 2 })
   assert.equal(placesOf({ winner: 'draw', places: ['a', 'b', 'c'] }, ['a', 'b', 'c']), null)
 }
+{ const t = readFileSync(new URL('../build/forge/cards/sink_into_stupor_soporific_springs.txt', import.meta.url), 'utf8')  // alvo de Sink into Stupor: texto legível, feitiço na pilha e permanente alvos legais
+  assert.match(t, /\| TgtPrompt\$ Select target spell or nonland permanent an opponent controls \|/)
+  assert.match(t, /ValidTgts\$ Permanent\.nonLand\+OppCtrl,Card\.inZoneStack\+OppCtrl \| TgtPrompt\$.*\| TgtZone\$ Stack,Battlefield \| Origin\$ Battlefield,Stack \| Destination\$ Hand/)
+  assert.match(t, /^ALTERNATE$/m); assert.match(t, /UnlessCost\$ PayLife<3>/)  // a face de terreno mantém «pagar 3 de vida ou entra virado»
+}
