@@ -1,6 +1,7 @@
 // 🃏 Tokens do deck: as fichas que as cartas do deck (comandante incluído) criam, com pré-visualização e uma arte guardada
 // por ficha e por deck (deck.tokenArt). Só muda a imagem: as regras e o texto da ficha ficam como estão.
 import { useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { img } from './data.js'
 import { deckTokens, tokenKey, tokenPrints, onTokens, tokensVer } from './tokens.js'
 import { useBackClose } from './backnav.js'
@@ -49,14 +50,15 @@ function DeckTokens({ deck, act, onClose }) {
   useSyncExternalStore(onTokens, tokensVer)  // o índice de fichas chega depois do primeiro desenho
   const cmd = deck.commanders || []
   const list = deckTokens([...cmd, ...Object.keys(deck.main || {}), ...Object.keys(deck.side || {})])
-  return (
+  return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <div className="modal dtk" role="dialog" aria-label={tx('Tokens do deck')} onClick={e => e.stopPropagation()}>
         <header className="dtk-h"><h3>🃏 {tx('Tokens do deck')} <span className="muted small">{list.length}</span></h3><button className="small" onClick={onClose} aria-label={tx('Fechar')}>✕</button></header>
         <p className="muted small">{tx('As fichas que as cartas do deck criam (o comandante incluído). A arte escolhida fica guardada neste deck; as regras da ficha não mudam.')}</p>
         {!tokensVer() ? <p className="muted">{tx('A carregar…')}</p> : list.length ? <ul className="dtk-list">{list.map(({ c, from }) => <Row key={c.id} {...{ c, from, deck, act, cmd }} />)}</ul> : <p className="muted">{tx('Nenhuma carta do deck cria tokens.')}</p>}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
