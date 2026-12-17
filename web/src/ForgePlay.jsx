@@ -1288,6 +1288,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const selOf = p => !!p.sel || ['battlefield', 'hand'].some(z => (p[z] || []).some(c => c.sel))  // tem alguma coisa que se escolhe agora
   const atkKey = [...atkBy].join(), selKey = tops.filter(selOf).map(p => p.id).join()
   useEffect(() => { if (!drawers) return; const t = tops.findIndex(p => atkBy.has(p.id)); if (t >= 0 && !atkBy.has(focusP?.id)) setDFocus(t) }, [atkKey, drawers])  // eslint-disable-line react-hooks/exhaustive-deps -- um adversário ataca-te: a mesa mostra-o
+  useEffect(() => { if (!drawers || st?.active == null) return; const t = tops.findIndex(p => p.id === st.active); if (t >= 0) setDFocus(t) }, [st?.active, drawers])  // eslint-disable-line react-hooks/exhaustive-deps -- a vez de um adversário: a gaveta passa para ele (Pods, Two-Headed Giant)
   useEffect(() => { if (!drawers || !selKey || (focusP && selOf(focusP))) return; const t = tops.findIndex(selOf); if (t >= 0) setDFocus(t) }, [selKey, drawers])  // eslint-disable-line react-hooks/exhaustive-deps -- uma escolha noutra mesa: vai para lá
   useEffect(() => { if (!drawers || !focusP?.lost) return; const t = tops.findIndex(p => !p.lost); if (t >= 0) setDFocus(t) }, [drawers, focusP?.id, focusP?.lost])  // eslint-disable-line react-hooks/exhaustive-deps -- quem já saiu do jogo não fica à vista na gaveta
   const stage = useStage(fitBox, stageWrap, !!st, false, compact, `${drawers}`)
