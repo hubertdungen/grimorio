@@ -59,6 +59,7 @@ def _reader(sid, p):
                 v["state"] = m
                 if v is s or m.get("s") == "a":  # réplica: o estado de quem joga (na mesa estrita, o lugar a)
                     _snap(s, m)
+                    _savelog(s, sid, m)
                 if m.get("over") and m.get("winner"):
                     rate = _over(s, m.get("winner"))
             elif k == "prompt":
@@ -110,7 +111,31 @@ def _reader(sid, p):
         shutil.rmtree(jdir, ignore_errors=True)
 
 
-SNAPS = 400  # fotografias do estado por jogo, no máximo (as do fim ficam: tira-se do meio)
+LOGS_KEEP = 40  # registos de jogos guardados em disco (os mais antigos saem)
+
+
+def _savelog(s, sid, m):
+    """Acrescenta ao disco as entradas novas do registo do Forge (a pasta do jogo apaga-se no fim): permite diagnosticar bugs depois."""
+    n, lg = m.get("logN"), m.get("log") or []
+    if not n or not s.get("dir"):
+        return
+    new = lg[-min(len(lg), n - s.get("logw", 0)):] if n > s.get("logw", 0) else []
+    if not new:
+        return
+    s["logw"] = n
+    try:
+        d = os.path.join(os.path.dirname(os.path.dirname(s["dir"])), "game-logs")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, f"{sid}.log"), "a", encoding="utf-8") as f:
+            f.writelines(f"T{m.get('turn')} [{e.get('y')}] {e.get('m')}\n" for e in new)
+        old = sorted((os.path.join(d, x) for x in os.listdir(d)), key=os.path.getmtime)[:-LOGS_KEEP]
+        for x in old:
+            os.remove(x)
+    except OSError as e:
+        print("playnet: registo em disco:", e, flush=True)
+
+
+SNAPS = 400 # fotografias do estado por jogo, no máximo (as do fim ficam: tira-se do meio)
 
 
 def _snap(s, m):
