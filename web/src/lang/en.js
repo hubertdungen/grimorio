@@ -6536,4 +6536,12 @@ export default {
   "sacrifica": "sacrifices",
   "(a não ser que pague)": "(unless its controller pays)",
   "{c}: escolhe {n} opções.": "{c}: choose {n} options.",
+  "Sem agrupamento": "No grouping",
+  "Subtipo": "Subtype",
+  "Tipo → Subtipo": "Type → Subtype",
+  "Todas as cartas": "All cards",
+  "Sem subtipo": "No subtype",
+  "Agrupar": "Group",
+  "Agrupar por": "Group by",
+  "Pilhas": "Stacks",
 }

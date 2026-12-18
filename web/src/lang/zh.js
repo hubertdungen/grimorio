@@ -6528,4 +6528,12 @@ export default {
   "sacrifica": "牺牲",
   "(a não ser que pague)": "(除非其操控者支付)",
   "{c}: escolhe {n} opções.": "{c}:选择{n}个选项。",
+  "Sem agrupamento": "不分组",
+  "Subtipo": "子类型",
+  "Tipo → Subtipo": "类型 → 子类型",
+  "Todas as cartas": "所有牌",
+  "Sem subtipo": "无子类型",
+  "Agrupar": "分组",
+  "Agrupar por": "分组依据",
+  "Pilhas": "牌堆",
 }

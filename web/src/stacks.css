@@ -1,0 +1,27 @@
+.st-board { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.st-col { flex: 0 0 230px; min-width: 0; }
+.st-pile { list-style: none; margin: 0; padding: 0; }
+.st-card { position: relative; height: 34px; margin-bottom: 0; }  /* a faixa visível: as seguintes sobrepõem o resto */
+.st-card:last-child { height: auto; }
+.st-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 44px; padding: 0 92px 0 8px; box-sizing: border-box;
+  border: 1px solid #000a; border-radius: 8px; color: #fff; text-align: left; cursor: pointer; background-size: cover; background-position: center 28%;
+  box-shadow: inset 0 0 0 100vmax #0007, 0 -2px 4px #0006; }
+.st-card:last-child .st-strip { height: 44px; }
+.st-strip:hover, .st-strip:focus-visible { box-shadow: inset 0 0 0 100vmax #0004, 0 0 0 2px var(--gold); z-index: 2; position: relative; }
+.st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .85rem; text-shadow: 0 1px 2px #000; }
+.st-qty { position: absolute; right: 4px; top: 4px; display: flex; gap: 2px; z-index: 3; }
+.st-qty button { min-width: 26px; height: 26px; padding: 0; line-height: 1; border-radius: 6px; background: #000a; color: #fff; border: 1px solid #fff4; }
+.st-card[data-bad] .st-strip { box-shadow: inset 0 0 0 100vmax #0007, 0 0 0 2px var(--bad); }
+.st-card.picked .st-strip { box-shadow: inset 0 0 0 100vmax #0005, 0 0 0 3px var(--gold); }
+@media (max-width: 700px) { .st-board { gap: 10px; } .st-col { flex: 1 1 100%; } }
+@media (pointer: coarse) { .st-card { height: 40px; } .st-strip { height: 48px; } .st-card:last-child .st-strip { height: 48px; } .st-qty button { min-width: 34px; height: 34px; top: 7px; } .st-strip { padding-right: 120px; } }
+.st-qty .st-mv { width: 26px; height: 26px; padding: 0; border-radius: 6px; background: #000a; color: #fff; border: 1px solid #fff4; appearance: none; text-align: center; }
+.grp-by { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
+@media (pointer: coarse) { .st-qty .st-mv { width: 34px; height: 34px; } }
+.st-col { flex-basis: 262px; }
+.st-col .cat-h { margin-bottom: 6px; }
+.st-col .cat-tg { flex-wrap: wrap; row-gap: 2px; }
+.st-col .cat-l { white-space: normal; overflow: visible; text-overflow: clip; flex: 1 1 100%; order: -1; }
+.st-col .cat-cv, .st-col .cat-mv { display: none; }
+.st-strip { padding-right: 84px; }
+@media (pointer: coarse) { .st-strip { padding-right: 112px; } }
