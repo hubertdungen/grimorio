@@ -17,7 +17,7 @@ import { PAv } from './avatar.jsx'
 import { leaveGhost, isCompact } from './tablekit.js'
 import { held, isTouch } from './touch.js'
 import OrbEgg from './OrbEgg.jsx'
-import { fpPrefs, setFpPrefs, CARD_PX, MATS, ORB_T, ORB_A } from './fpprefs.js'
+import { fpPrefs, setFpPrefs, CARD_PX, MATS, ORB_T, ORB_A, drawerSeat } from './fpprefs.js'
 import { snapBoard, ftBoard, ftTxt } from './fpboard.js'
 import { fClean } from './fpask.js'
 import './fpstack.css'
@@ -2319,7 +2319,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const [thin, setThin] = useState(() => { try { return localStorage.getItem('grimorio.rp.thin') === '1' } catch { return false } })  // topo achatado: uma linha só, mais altura para a mesa
   const flat = () => { setThin(!thin); try { localStorage.setItem('grimorio.rp.thin', thin ? '0' : '1') } catch { /* sem armazenamento */ } }
   useEffect(() => { window.dispatchEvent(new Event('resize')) }, [thin])  // a mesa volta a medir a altura
-  const [compact] = useState(isCompact), [logOpen, setLogOpen] = useState(false), [rAll, setRAll] = useState(null), rPick = useRef({ k: null, atk: '' }), [, reDraw] = useState(0)  // mesa compacta: uma barra só, a mesa com a altura toda e o registo a pedido (📜)
+  const [compact] = useState(isCompact), [logOpen, setLogOpen] = useState(false), [rAll, setRAll] = useState(null), rPick = useRef({ top: {}, mine: {} }), [, reDraw] = useState(0)  // mesa compacta: uma barra só, a mesa com a altura toda e o registo a pedido (📜)
   const logRef = useRef(null)
   const start = game.startLife || 20
   const giant = game.mode === '2hg' ? game.teams : null
@@ -2404,15 +2404,16 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const mates = multi && game.teams ? S.filter(k => k !== 'a' && game.teams[k] === game.teams.a) : []
   const tops = S.filter(k => k !== 'a' && !mates.includes(k))
   const hit = new Set(multi ? S.flatMap(k => s[k].perms.map(p => p.attacking)).filter(x => S.includes(x)) : [])
-  // 3–4 jogadores em gavetas (Definições › Mesa): um adversário de cada vez em cima, o parceiro pela gaveta de baixo; quem te
-  // ataca passa para a mesa sozinho (até escolheres outro)
+  // 3–4 jogadores em gavetas (Definições › Mesa): um adversário de cada vez em cima, o parceiro pela gaveta de baixo; quem
+  // está a jogar (Definições › Mesa) ou te ataca passa para a mesa sozinho (até escolheres outro)
   const mp = fpPrefs().multi, rDrawers = multi && (rAll != null ? !rAll : mp === 'drawers' || (mp === 'auto' && compact && (innerWidth < innerHeight || innerHeight < 620)))
-  const ours = new Set(['a', ...mates]), atkUs = tops.filter(k => s[k].perms.some(p => ours.has(p.attacking))), atkKey = atkUs.join()
-  const rSeat = rPick.current.k && (rPick.current.atk === atkKey || !atkUs.length) ? rPick.current.k : atkUs[0] || tops[0]
-  const rFocus = tops.includes(rSeat) ? rSeat : tops[0], rMate = mates.includes(rSeat) ? rSeat : null
-  const rChoose = k => { rPick.current = { k, atk: atkKey }; reDraw(x => x + 1) }
+  const ours = new Set(['a', ...mates]), atkUs = tops.filter(k => s[k].perms.some(p => ours.has(p.attacking)))
+  const fol = fpPrefs().follow, rCast = [...(s.stack || [])].reverse().find(x => tops.includes(x.p))?.p  // o adversário com um feitiço na pilha
+  const rFocus = drawerSeat(rPick.current.top, tops, fol ? rCast ?? s.active : null, atkUs)
+  const rLow = drawerSeat(rPick.current.mine, ['a', ...mates], fol && !giant ? s.active : null), rMate = rLow === 'a' ? null : rLow  // no Two-Headed Giant a vez é da equipa: fica quem escolheste
+  const rChoose = (k, mine) => { rPick.current[mine ? 'mine' : 'top'].k = k; reDraw(x => x + 1) }
   const rChip = (k, mine) => <DrawerChip key={k} name={who[k]} life={lifeTxt(s[k].life)} poison={s[k].poison} hand={s[k].hand ?? 0} perms={s[k].perms.length} out={!!s[k].out} mine={mine}
-    on={mine ? (k === 'a' ? !rMate : rMate === k) : rFocus === k} turn={s.active === k} atk={!mine && atkUs.includes(k)} onClick={() => rChoose(k === 'a' ? tops[0] : k)} />
+    on={mine ? (k === 'a' ? !rMate : rMate === k) : rFocus === k} turn={s.active === k} atk={!mine && atkUs.includes(k)} onClick={() => rChoose(k, mine)} />
   const fm = k => (formats?.[k] ? <span className="fmt-tag">{formats[k]}</span> : null)
   const ownOf = d => (!d ? null : d.friend ? 'ami' : d.community ? 'com' : d.source === 'MTGTop8' || d.source === 'EDHREC' || 'archetype' in d ? 'meta' : 'meu')
   const own = owns || (game.decks && Object.fromEntries(Object.entries(game.decks).map(([k, d]) => [k, ownOf(d)])))  // Laboratório: dos decks do jogo

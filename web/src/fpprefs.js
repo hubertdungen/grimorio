@@ -27,6 +27,7 @@ export const fpPrefs = () => {
     oppFace: o.oppFace === 'far' ? 'far' : 'me',  // cartas dos adversários: viradas para mim (legíveis) ou para eles (180°, como numa mesa a sério)
     cardPx: CARD_PX.includes(o.cardPx) ? o.cardPx : 0,  // tamanho das cartas na mesa (0 = automático)
     multi: ['drawers', 'all'].includes(o.multi) ? o.multi : 'auto',  // mesas com 3–4: gavetas (tu e um adversário de cada vez), todos à vista, ou automático
+    follow: o.follow !== false,  // gavetas: mostrar sozinho quem está a jogar (a vez, ou quem tem um feitiço na pilha)
     teamOrb: o.teamOrb !== false,  // equipas / Two-Headed Giant: uma esfera maior partilhada a meio da mesa; desligado = uma esfera em cada lado (como antes)
     layout: ['compact', 'classic'].includes(o.layout) ? o.layout : 'auto',  // a mesa no ecrã todo (compacta): auto = telemóvel/tablet; classic = barras e painel sempre à vista
     mat: MATS.includes(o.mat) ? o.mat : null, mats: o.mats !== false,
@@ -41,5 +42,13 @@ export const fpPrefs = () => {
     orbGrain: o.orbGrain === 'fx' ? 'fx' : 'real',
     orbQuality: ['gpu', 'cpu', 'leve'].includes(o.orbQuality) ? o.orbQuality : 'auto',  // onde se simulam os grãos: automática (a GPU se der), placa gráfica, processador, leve  // o aspeto das partículas: grãos com luz própria (realista) ou formas e brilhos (o de antes)
     orbScale: Number.isFinite(o.orbScale) ? Math.max(0.8, Math.min(1.6, o.orbScale)) : 1 }  // tamanho das esferas da vida (80–160 %)
+}
+// gavetas (mesa livre, réplicas): quem está à vista entre `ids`. `m` é a memória ({ k }): fica quem escolheste até mudar quem
+// está a jogar (`act`; null = não seguir) ou quem te ataca (`atk`)
+export function drawerSeat(m, ids, act, atk = []) {
+  const a = atk.join()
+  if (act !== m.act) { m.act = act; if (ids.includes(act)) m.k = act }
+  if (a !== m.atk) { m.atk = a; if (atk.length && !atk.includes(m.k)) m.k = atk.find(x => ids.includes(x)) ?? m.k }
+  return ids.includes(m.k) ? m.k : ids[0]
 }
 export const setFpPrefs = v => { try { const o = JSON.parse(localStorage.getItem('grimorio.fp.prefs') || '{}'); localStorage.setItem('grimorio.fp.prefs', JSON.stringify({ ...o, ...v })) } catch { /* sem armazenamento */ } }

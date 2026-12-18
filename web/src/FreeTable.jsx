@@ -8,7 +8,7 @@ import { img } from './data.js'
 import { Perm, Hud, MatPick, Arts, artOf, OrbCtx, FsBtn, GameMenuBtns, DrawerChip, TeamOrb, CombatLinks, DamageFx, effectZone } from './Board.jsx'
 import { FCard, DayNight, BigCard } from './ForgePlay.jsx'
 import { useDrag, STAGE, useOverlap, useStage, useGameFocus, useFlip, spotOn, usePeek, useTableDice, useZoneFlights, onTop, flipFrom } from './tablekit.js'
-import { fpPrefs, setFpPrefs, cardVars, CARD_PX } from './fpprefs.js'
+import { fpPrefs, setFpPrefs, cardVars, CARD_PX, drawerSeat } from './fpprefs.js'
 import Friends from './Friends.jsx'
 import { remoteOn } from './remote.js'
 import { lookup, isCreature, isLand, flipKind, staticPump, spellFx, powTough, protoPt, CT, CT_ICON, meldIndex } from './game.js'
@@ -374,8 +374,8 @@ function Table({ id, data, onClose, onNext, onBegin }) {
   }, [s?.roll?.n, !!s]) // eslint-disable-line react-hooks/exhaustive-deps
   const fitBox = useRef(null), fitTable = useRef(null), stageWrap = useRef(null), peek = usePeek(), hoverId = useRef(null), downAt = useRef({ x: 0, y: 0 })
   const { compact, chrome, setChrome } = useGameFocus(fitBox), chatTog = phone || compact  // mesa compacta: a conversa abre-se como gaveta (💬)
-  // 3–4 lugares em gavetas (Definições › Mesa): um adversário de cada vez em cima; quem escolheste (pick) até alguém te atacar
-  const [, reDraw] = useState(0), pick = useRef({ seat: null, atk: '' }), [ftAll, setFtAll] = useState(null)
+  // 3–4 lugares em gavetas (Definições › Mesa): um adversário de cada vez em cima; quem está a jogar ou te ataca, ou quem escolheste (pick) até isso mudar
+  const [, reDraw] = useState(0), pick = useRef({}), [ftAll, setFtAll] = useState(null)
   const stage = useStage(fitBox, stageWrap, !!s, phone ? 62 : true, compact)  // telemóvel: a barra das ações fica fixa em baixo
   const penLayer = useRef(null), pen = usePen({ table: fitTable, layer: penLayer, me, flip: me !== 0, send, chunks: s?.pen })
   useOverlap(fitTable)
@@ -535,9 +535,10 @@ function Table({ id, data, onClose, onNext, onBegin }) {
   const others = Array.from({ length: n - 1 }, (_, k) => (me + 1 + k) % n)
   const ftMates = s.teams ? others.filter(i => s.teams[i] === s.teams[me]) : [], ftTops = others.filter(i => !ftMates.includes(i))
   const ftDrawers = others.length > 1 && (ftAll != null ? !ftAll : fpPrefs().multi === 'drawers' || (fpPrefs().multi === 'auto' && compact && (innerWidth < innerHeight || innerHeight < 620)))
-  const ours = new Set([me, ...ftMates]), atkMe = others.filter(i => seats[i].battlefield.some(c => c.atk != null && ours.has(c.atk))), atkKey = atkMe.join()
-  const fSeat = pick.current.seat != null && others.includes(pick.current.seat) && (pick.current.atk === atkKey || !atkMe.length) ? pick.current.seat : atkMe.find(i => ftTops.includes(i)) ?? ftTops[0] ?? others[0]
-  const choose = i => { pick.current = { seat: i, atk: atkKey }; reDraw(x => x + 1) }
+  const ours = new Set([me, ...ftMates]), atkMe = others.filter(i => seats[i].battlefield.some(c => c.atk != null && ours.has(c.atk)))
+  const caster = ftTops.map(i => [i, Math.max(0, ...seats[i].battlefield.map(c => c.sp || 0))]).filter(x => x[1]).sort((a, b) => b[1] - a[1])[0]?.[0]  // quem tem o feitiço mais recente na pilha
+  const fSeat = drawerSeat(pick.current, [...ftTops, ...ftMates], fpPrefs().follow ? caster ?? (ftMates.includes(s.active) ? me : s.active) : null, atkMe)
+  const choose = i => { pick.current.k = i; reDraw(x => x + 1) }
   const ftChip = (i, mine) => { const v = seats[i]; return <DrawerChip key={i} name={v.name} life={v.life} poison={v.p} hand={v.hand.length} perms={v.battlefield.length} out={v.out} on={mine ? (i === me ? !ftMates.includes(fSeat) : fSeat === i) : fSeat === i}
     turn={s.active === i} atk={!mine && atkMe.includes(i)} mine={mine} av={v.av} onClick={() => choose(i === me ? ftTops[0] : i)} /> }
   const ftTeamOrb = ftDrawers && ftMates.length > 0 && fpPrefs().teamOrb
