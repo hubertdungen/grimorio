@@ -11,7 +11,7 @@ import FreeTable from './FreeTable.jsx'
 import Friends, { QR } from './Friends.jsx'
 import Lobby3D from './Lobby3D.jsx'  // o three.js só carrega com uma sala aberta (import dinâmico lá dentro)
 import { NewSolo, NewFreeRoom, Seats, JoinPanel, LendPanel } from './FreeRooms.jsx'
-import { Create, Live, BetsTab, OwnCtx, TypeIco, TYPES, PlaysToggle, Thumb } from './Tournament.jsx'
+import { Create, Live, BetsTab, OwnCtx, TypeIco, TYPES, PlaysToggle, Thumb, leaveGame } from './Tournament.jsx'
 import { DIFF_INFO } from './difficulty.js'
 import { ask } from './confirm.jsx'
 import { useBackClose } from './backnav.js'
@@ -110,7 +110,7 @@ function FriendsModal({ onClose }) {
 export default function OnlineView({ data, fmt, deckId, guest }) {
   const VK = 'grimorio.online.vista', TABS = ['criar', 'salas', 'ver', 'apostas']
   const [view, setViewS] = useState(() => { const v = TABS.includes(ls(VK)) ? ls(VK) : 'salas'; return guest && v === 'criar' ? 'salas' : v })
-  const setView = v => { setViewS(v); ls(VK, v) }
+  const setView = v => { if (v !== 'ver') leaveGame(); setViewS(v); ls(VK, v) }
   const [tid, setTid] = useState(null), [slot, setSlot] = useState(null), [list, setList] = useState([])
   const [fresh, setFresh] = useState(null)  // a sala acabada de abrir: fica em destaque
   const loadList = () => j('/api/tournaments').then(l => { setList(l); return l }).catch(() => [])
@@ -121,6 +121,7 @@ export default function OnlineView({ data, fmt, deckId, guest }) {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const open = id => { setTid(id); ls('grimorio.torneio', id); setView('ver') }
+  useBackClose(view === 'ver' && !!tid, () => setView('salas'))
   const [table, setTableS] = useState(() => { try { return sessionStorage.getItem('grimorio.mesalivre') } catch { return null } })  // mesa livre aberta (volta a ela com F5)
   const setTable = t => { setTableS(t); try { if (t) sessionStorage.setItem('grimorio.mesalivre', t); else sessionStorage.removeItem('grimorio.mesalivre') } catch { /* sem armazenamento */ } }
   useEffect(() => {  // no Ao vivo: os outros torneios a decorrer ao lado das apostas
@@ -149,12 +150,12 @@ export default function OnlineView({ data, fmt, deckId, guest }) {
           <button role="tab" aria-selected={view === 'ver'} className={view === 'ver' ? 'on' : ''} onClick={() => setView('ver')} disabled={!tid}><IL n="torneio" t={tx('🏆 Ao vivo')} /></button>
           <button role="tab" aria-selected={view === 'apostas'} className={view === 'apostas' ? 'on' : ''} onClick={() => setView('apostas')}><IL n="moeda" t={tx('🪙 Apostas')} /></button>
         </div>
-        <span className="tour-slot" ref={setSlot} />
         {!guest && <ShareChip net={net} open={shareOpen} onClick={() => setShareOpen(v => !v)} />}
       </div>
+      <div className="tour-slot" ref={setSlot} />
       {shareOpen && net && <SharePanel net={net} share={share} onClose={() => setShareOpen(false)} />}
       {view === 'criar' && !guest && <NewRoom data={data} fmt={fmt} deckId={deckId} onBack={() => setView('salas')} onRoom={id => { setFresh(id || null); setView('salas') }} openTable={setTable} />}
-      {view === 'ver' && tid && <Live key={tid} data={data} tid={tid} slot={slot} running={list.filter(x => x.status === 'running')} open={open} openTable={setTable} onGone={() => { loadList(); setView('salas') }} />}
+      {view === 'ver' && tid && <Live key={tid} data={data} tid={tid} slot={slot} up={{ label: tx('Salas'), go: () => setView('salas') }} running={list.filter(x => x.status === 'running')} open={open} openTable={setTable} onGone={() => { loadList(); setView('salas') }} />}
       {view === 'apostas' && <BetsTab open={open} />}
       {view === 'salas' && <Rooms data={data} guest={guest} open={id => { loadList(); open(id) }} openTable={setTable} net={net} share={share} fresh={fresh} onCount={setNOpen} onCreate={() => setView('criar')} tours={list} />}
     </div></OwnCtx.Provider>

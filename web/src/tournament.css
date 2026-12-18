@@ -462,3 +462,18 @@
   .rg-list.as-list .rg-cf { justify-content: space-between; flex-wrap: wrap; }
 }
 @media (max-width: 600px) { .lv .ts-table:has(td.ts-form) :is(th, td):is(:nth-child(5), :nth-child(6)) { display: none; } }  /* telemóvel: sem OMW% e GW%, os nomes respiram */
+
+/* ★ favoritos: quem quero ver (violeta; o azul é o «eu», o dourado é quem ganha) */
+.tour, .on-view { --fav: #c79bff; }
+.fav-star { flex: none; margin: -4px 0 -4px auto; width: 30px; min-width: 30px; height: 30px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; background: none; font-size: 16px; line-height: 1; color: #ffffff45; cursor: pointer; }
+.fav-star:hover { color: var(--fav); } .fav-star.on { color: var(--fav); text-shadow: 0 0 10px #c79bff88; }
+@media (pointer: coarse) { .fav-star { width: 38px; min-width: 38px; height: 38px; margin: -8px -2px -8px auto; } }
+.ts[class*=ts]:has(> .fav-star) { cursor: pointer; } .ts:has(> .fav-star):hover { background: #c79bff14; }
+.ts.fav { box-shadow: inset 3px 0 0 var(--fav); } .ts.fav .ts-n { color: var(--fav); } .ts.me.fav { box-shadow: inset 3px 0 0 var(--me, var(--cyan)), inset 6px 0 0 var(--fav); }
+.lv-now-p.fav b { color: var(--fav); } .lv-now-p .fav-star { margin-left: -4px; }
+.ts-dn > .fav-star { display: inline-grid; vertical-align: middle; margin: -8px 0 -8px 2px; }
+.lv-show button { font-size: 12.5px; } .lv-show button.favs.on { background: #c79bff2e; color: var(--fav); } .lv-show button b { margin-left: 5px; }
+.fav-tip { flex-basis: 100%; margin: 2px 0 0; }
+.tour-nav button.on b { color: var(--gold2); background: #ffd98a22; }
+.rg-fbtn b { margin: 0 2px 0 6px; padding: 0 6px; border-radius: 99px; background: var(--fav); color: #170c26; }
+@media (max-width: 700px) { .rg-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px; } .rg-kpis .kpi { padding: 6px 8px; } .rg-kpis .kpi b { font-size: 16px; } .rg-kpis .kpi span { font-size: 10px; } }

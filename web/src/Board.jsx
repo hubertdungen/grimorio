@@ -19,10 +19,11 @@ import { held, isTouch } from './touch.js'
 import OrbEgg from './OrbEgg.jsx'
 import { fpPrefs, setFpPrefs, CARD_PX, MATS, ORB_T, ORB_A, drawerSeat } from './fpprefs.js'
 import { snapBoard, ftBoard, ftTxt } from './fpboard.js'
-import { fClean } from './fpask.js'
+import { fClean, outcomeOf } from './fpask.js'
+import { useBackClose } from './backnav.js'
 import './fpstack.css'
 import './pilepeek.css'
-import { PHASES, replayStates, giantTurns, lookup, permCard, isCreature, isLand, powTough, ptExplain, typeOf, markDormant, markMoon, replayDmg, protoPt, CT, CT_ICON, meldIndex, EXILE_WAY } from './game.js'
+import { PHASES, seatView, replayStates, giantTurns, lookup, permCard, isCreature, isLand, powTough, ptExplain, typeOf, markDormant, markMoon, replayDmg, protoPt, CT, CT_ICON, meldIndex, EXILE_WAY } from './game.js'
 
 const PH_LABEL = { untap: tx('Desvirar'), upkeep: tx('Manutenção'), draw: tx('fase§Compra'), main1: tx('Principal 1'), combat: tx('Combate'), main2: tx('Principal 2'), end: tx('fase§Final') }
 const PH_SHORT = { untap: tx('Desvirar'), upkeep: tx('Manut.'), draw: tx('fase§Compra'), main1: tx('Princ. 1'), combat: tx('Combate'), main2: tx('Princ. 2'), end: tx('fase§Final') }
@@ -207,10 +208,51 @@ function hiText(t) {  // texto → pedaços com <b class> nas frases-chave (a pr
   if (i < t.length) out.push(sy(t.slice(i), 'z'))
   return out
 }
+// os alvos de um item da pilha: [{n (nome), p (o lado de quem é), pl (é um jogador), stk (está na pilha)}]. No Forge Play vêm
+// feitos (x.tn); nas réplicas só há o nome: a carta é de quem a tem em campo, se só um a tiver
+function stkTargets(x, s, who) {
+  if (x.tn) return x.tn
+  if (!x.target) return []
+  if (s.sides?.includes(x.target)) return [{ n: short(who?.[x.target]) || x.target, p: x.target, pl: true }]
+  const own = (s.sides || []).filter(k => s[k].perms.some(p => p.name === x.target)), stk = s.stack.find(y => y !== x && y.card === x.target)
+  return x.target.length > 40 ? [{ n: tx('um feitiço na pilha'), stk: true }] : [{ n: short(x.target), p: own.length === 1 ? own[0] : stk?.p, stk: !own.length && !!stk }]
+}
+const KIND_I = { cast: '✦', trigger: '⚡', activate: '⟳' }
+// um item da pilha por extenso: o que é, de quem, o que faz, a quê e o que acontece a cada alvo. me = há um «eu» na mesa (o
+// lado a, no Forge Play); a ver bots ninguém é «tu», por isso aparecem sempre os nomes
+function StkBody({ x, s, data, who, me }) {
+  const w = stkWhat(x, lookup(data, x.card)), ts = stkTargets(x, s, who), by = who?.[x.p] && short(who[x.p]), mine = me && x.p === 'a'
+  return <>
+    {w.t && <p className={w.plain ? 'plain' : ''}>{w.plain ? <Syms text={w.t} /> : hiText(w.t)}</p>}
+    {ts.length > 0 && <ul className="stk-tg" aria-label={tx('Alvos')}>{ts.map((t, k) => { const o = outcomeOf(x.text || w.t, t.pl), own = t.pl ? (me && t.p === 'a' ? tx('tu') : '') : !t.p ? '' : me && t.p === 'a' ? tx('tua') : who?.[t.p] ? tx('de {p}', { p: short(who[t.p]) }) : ''
+      return <li key={k} className={`${t.p || ''} ${o?.h > 0 ? 'harm' : o?.h < 0 ? 'good' : ''}`}><i aria-hidden="true">◎</i><span><b>{t.n}</b>{own && <small>{own}</small>}{o && <em>{o.v}</em>}</span></li> })}</ul>}
+    {!mine && by && !w.plain && /\byou(?:r|rs)?\b/i.test(w.t || '') && <small className="stk-you">{tx('Aqui, «you» é {p}.', { p: by })}</small>}
+  </>
+}
+const StkHead = ({ x, who, me, n }) => <div className={`stk-h ${x.p || ''}`}>{n && <i className="stk-k">{n}</i>}<span className={`stk-kind ${x.kind}`}>{KIND_I[x.kind]} {KIND_L[x.kind] || x.kind}</span>{who?.[x.p] && <span className="stk-by">{me && x.p === 'a' ? tx('teu') : short(who[x.p])}</span>}</div>
+// a pilha toda numa janela: cada item com a carta, o efeito, os alvos e a ordem em que resolve
+function StackSheet({ s, data, arts, who, me, cur, cols, onClose }) {
+  useBackClose(true, onClose)
+  useEffect(() => { const k = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); onClose() } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true) }, [onClose])
+  const l = [...s.stack].reverse()
+  return createPortal(
+    <div className="stk-bg" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose() }}>
+      <section className="stk-sheet" style={cols} role="dialog" aria-modal="true" aria-label={tx('Pilha')}>
+        <header><h3>{tx('Pilha')} <span className="muted">{l.length}</span></h3><button type="button" autoFocus onClick={onClose} aria-label={tx('Fechar')}>✕</button></header>
+        <p className="muted small">{tx('Resolve de cima para baixo, uma de cada vez. Entre cada uma, todos podem voltar a responder.')}</p>
+        {l.length ? <ol>{l.map((x, j) => { const c = lookup(data, x.card)
+          return <li key={x.uid} className={`${x.p || ''} ${j ? '' : 'top'} ${cur === x.uid ? 'cur' : ''}`}>
+            {c ? <img src={img(c, 'art_crop', false, artOf(arts, x.p, c))} alt="" /> : <span className="stk-noimg">{KIND_I[x.kind]}</span>}
+            <div><StkHead x={x} who={who} me={me} n={j ? `${j + 1}.º` : tx('1.º · resolve a seguir')} /><b>{stkLabel(x)}</b><StkBody x={x} s={s} data={data} who={who} me={me} />{cur === x.uid && <em className="stk-cur">{tx('o pedido atual é deste')}</em>}</div></li> })}</ol>
+          : <p className="muted">{tx('A pilha está vazia.')}</p>}
+        {l.length > 0 && <p className="muted small">{tx('Se todos os alvos desaparecerem antes de resolver, não faz nada.')}</p>}
+      </section>
+    </div>, document.fullscreenElement || document.body)
+}
 // cur: o uid do item a que o pedido atual do Forge diz respeito (escolher o alvo de um gatilho já na pilha…); pend: o que está
 // a entrar na pilha agora ({card, kind, p, how: 'in'}) ou a resolver fora dela ({…, how: 'res'}) enquanto pede uma escolha
-export function StackFx({ s, rev, ri, data, arts, quiet, who, speed, cur, pend }) {
-  const [ghost, setGhost] = useState(null), [more, setMore] = useState([]), [nudge, setNudge] = useState(false), n = s.stack.length, prevN = useRef(n), gT = useRef(null)
+export function StackFx({ s, rev, ri, data, arts, quiet, who, speed, cur, pend, me }) {  // me: o lado a sou eu (Forge Play)
+  const [sheet, setSheet] = useState(false), [ghost, setGhost] = useState(null), [more, setMore] = useState([]), [nudge, setNudge] = useState(false), n = s.stack.length, prevN = useRef(n), gT = useRef(null)
   // resolver: a carta brilha e a legenda mostra o efeito real o tempo de o ler (pelo tamanho do texto e pela velocidade
   // escolhida); o temporizador é só dele, por isso o evento seguinte já não o cancela (a legenda ficava lá para sempre)
   useEffect(() => {
@@ -243,11 +285,11 @@ export function StackFx({ s, rev, ri, data, arts, quiet, who, speed, cur, pend }
     prevN.current = n
   }, [n, quiet])
   const top = s.stack[n - 1], tc = top && lookup(data, top.card)
-  if (!n && !ghost) return null
+  const sheetUi = sheet && <StackSheet {...{ s, data, arts, who, me, cur }} cols={sheet} onClose={() => setSheet(false)} />
+  if (!n && !ghost) return sheetUi || null
   const pic = (card, p, kind) => { const c = lookup(data, card); return c ? <img src={img(c, kind === 'cast' || !kind ? 'normal' : 'art_crop', false, artOf(arts, p, c))} alt={card} draggable="false" /> : <span>{short(card) || tx('habilidade')}</span> }
-  const tgt = top?.target && (who[top.target] || short(top.target))
   // a ordem à vista: cada carta com o n.º pela ordem em que resolve (1 = a de cima); o que entra agora fica à frente de todos
-  const off = pend?.how === 'in' ? 1 : 0, w = top && stkWhat(top, tc), whoOf = x => who?.[x.p] && short(who[x.p])
+  const off = pend?.how === 'in' ? 1 : 0, tgL = x => stkTargets(x, s, who).map(t => t.n).join(', ')
   const curTag = <em className="stk-cur">{tx('o pedido atual é deste')}</em>
   return (
     <div className={`stackfx ${nudge ? 'nudge' : ''}`} aria-live="polite">
@@ -265,13 +307,13 @@ export function StackFx({ s, rev, ri, data, arts, quiet, who, speed, cur, pend }
           {pend && <div className={`stk-pend ${pend.p || ''}`}><small>{pend.how === 'in' ? tx('1.º · a entrar na pilha agora: fica no topo e resolve primeiro') : tx('A resolver agora (já saiu da pilha)')}</small>
             <b>{stkLabel(pend)}</b>{curTag}</div>}
           {top ? <>
-            <small>{off ? tx('{k}.º a resolver', { k: 1 + off }) : tx('Resolve a seguir')} · {KIND_L[top.kind] || top.kind}{whoOf(top) ? ` · ${whoOf(top)}` : ''}{n > 1 ? ` · ${tx('{n} na pilha', { n })}` : ''}</small>
-            <b>{stkLabel(top)}{tgt ? <span className="muted"> → {tgt}</span> : null}</b>
-            {w.t && <p className={w.plain ? 'plain' : ''}>{w.plain ? <Syms text={w.t} /> : hiText(w.t)}</p>}
+            <StkHead x={top} who={who} me={me} n={off ? tx('{k}.º a resolver', { k: 1 + off }) : tx('Resolve a seguir')} />
+            <b>{stkLabel(top)}</b>
+            <StkBody x={top} s={s} data={data} who={who} me={me} />
             {cur != null && cur === top.uid && curTag}
             {n > 1 && <ol className="stk-list" start={2 + off} aria-label={tx('Depois, por esta ordem')}>
-              {s.stack.slice(0, -1).reverse().slice(0, 5).map(x => <li key={x.uid} className={`${x.p || ''} ${cur === x.uid ? 'cur' : ''}`}><b>{stkLabel(x)}</b>{x.target && <span className="muted"> → {who?.[x.target] || short(x.target)}</span>}{whoOf(x) && <span className="muted"> · {whoOf(x)}</span>}{cur === x.uid && curTag}</li>)}
-              {n > 6 && <li className="muted">+{n - 6}</li>}</ol>}
+              {s.stack.slice(0, -1).reverse().slice(0, 3).map(x => <li key={x.uid} className={`${x.p || ''} ${cur === x.uid ? 'cur' : ''}`}><b>{stkLabel(x)}</b>{tgL(x) && <span className="muted"> → {tgL(x)}</span>}{cur === x.uid && curTag}</li>)}</ol>}
+            <button type="button" className="stk-all" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); const cs = getComputedStyle(e.currentTarget); setSheet(Object.fromEntries([...'abcdef'].map(k => [`--p${k}`, cs.getPropertyValue(`--p${k}`)]))) }}>{n > 4 ? tx('Ver a pilha toda ({n})', { n }) : n > 1 ? tx('Ver a pilha ({n})', { n }) : tx('Ver em grande')}</button>
           </> : <>
             <small>{tx('A resolver')}</small>
             <b>{short(ghost.card)}</b>
@@ -280,6 +322,7 @@ export function StackFx({ s, rev, ri, data, arts, quiet, who, speed, cur, pend }
         </div>
       )}
       </div>
+      {sheetUi}
     </div>
   )
 }
@@ -693,7 +736,7 @@ export function FsBtn({ className = '' }) {
 export function DrawerChip({ name, life, poison, cmd, hand, perms, out, on, turn, atk, attn, onClick, mine, av }) {  // cmd: o maior dano de comandante que levou (21 = derrota)  // av: a imagem de perfil (avatar.jsx)
   const seen = el => { const p = el?.parentElement; if (on && p && (el.offsetLeft < p.scrollLeft || el.offsetLeft + el.offsetWidth > p.scrollLeft + p.clientWidth)) p.scrollLeft = el.offsetLeft - 8 }  // a ficha escolhida fica à vista
   return <button type="button" ref={seen} className={`fp-dchip ${on ? 'on' : ''} ${turn ? 'turn' : ''} ${atk ? 'atk' : ''} ${attn ? 'attn' : ''} ${out ? 'out' : ''} ${mine ? 'mine' : ''}`} onClick={onClick} aria-pressed={on}
-    title={[name, tx('vida {n}', { n: life }), tx('{n} na mão', { n: hand }), atk ? tx('está a atacar-te') : '', turn ? tx('é a vez dele') : ''].filter(Boolean).join(' · ')}>
+    title={[name, tx('vida {n}', { n: life }), tx('{n} na mão', { n: hand }), atk ? tx('está a atacar-te') : '', turn ? tx('a jogar agora') : ''].filter(Boolean).join(' · ')}>
     <i className="fp-dlife">{life}</i>{av && <PAv av={av} name={name} size={18} />}<b>{name}</b><small>✋{hand} ▦{perms}{poison ? ` ☠${poison}` : ''}{cmd ? ` ⚔${cmd}/21` : ''}</small>{atk && <em className="fp-datk">⚔</em>}{turn && <em className="fp-dturn">▶</em>}
   </button>
 }
@@ -2046,7 +2089,7 @@ export function Side({ k, name, s, data, fx, att, top, fast, start, openZone, ha
 
 // a nossa mão, virada para cima: num jogo exato, a mão verdadeira (o Forge diz cada compra); num jogo antigo,
 // as cartas que sabemos que lá estavam + o resto de costas
-export function Hand({ z, data, quiet, exact, opp, hidden, label }) {  // opp: mão do adversário (jogos exatos; num teste entre bots não há nada a esconder)
+export function Hand({ z, data, quiet, exact, opp, hidden }) {  // opp: mão do adversário (jogos exatos; num teste entre bots não há nada a esconder)
   const seen = {}, im = useImg(), set = useImgSet()
   const unknown = Math.max(0, z.hand - z.known.length)
   const n = z.known.length + Math.min(unknown, 10)
@@ -2062,7 +2105,7 @@ export function Hand({ z, data, quiet, exact, opp, hidden, label }) {  // opp: m
         {Array.from({ length: Math.min(unknown, 10) }).map((_, j) => <In key={`u${j}`} quiet={quiet} className="hc unk" style={{ '--r': `${(z.known.length + j - (n - 1) / 2) * Math.min(5, 40 / Math.max(1, n))}deg`, '--q': (z.known.length + j - (n - 1) / 2) * Math.min(5, 40 / Math.max(1, n)) }}><span className="pc-back" /></In>)}
       </div>
       {exact
-        ? <small className="muted">{label || (opp ? tx('Mão do adversário') : tx('Mão'))} · {tx('{n} carta|{n} cartas', { n: z.hand })}</small>
+        ? <small className="muted">{tx('Mão')} · {tx('{n} carta|{n} cartas', { n: z.hand })}</small>
         : <small className="muted">{tx('Mão ≈{n}', { n: z.hand })}{z.known.length ? ` · ${tx('{n} conhecida|{n} conhecidas', { n: z.known.length })}` : ''} <i className="est-i" title={tx('Estimativa: este jogo foi gravado antes de o Forge dar as compras; as cartas à vista são as que o jogador joga ou descarta neste turno.')}>≈</i></small>}
     </div>
   )
@@ -2190,10 +2233,20 @@ function ScoreN({ sc, ended, game, who, fm }) {
 
 export const HANDS = [['ambas', tx('Mãos: ambas visíveis')], ['minha', tx('Mãos: só a minha')], ['nenhuma', tx('Mãos: ambas escondidas')]]
 
-export default function Replay({ data, game: game0, onBack, backLabel = tx('← Relatório'), deckName, pov = 'a', track = false, bets, bots, live = false, next, speed0, onSpeed, hands: hands0, onHands, onPlayFrom, score, arts: arts0, formats, owns, after }) {  // arts: {a: {nome: link}, b: …} arte própria de cada deck (torneio: game.arts; Laboratório: game.decks); formats: {a: 'Pauper', b: …} (modo casual)
+// uma réplica vista de qualquer lado: seat = o lado (do jogo como foi gravado) que fica em baixo; onSeat: quem abre o jogo
+// guarda a escolha. Os jogos de pessoas (game.snaps) são fotografias do lado de quem jogou: ficam como estão
+export default function Replay({ seat, onSeat, ...p }) {
+  const g = p.game, [own, setOwn] = useState(null), sides = ['a', ...(g.opps ? Object.keys(g.opps).sort() : ['b'])]
+  const want = (onSeat ? seat : own ?? seat) || 'a', cur = g.snaps || !sides.includes(want) ? 'a' : want
+  const game = useMemo(() => seatView({ game: g, deckName: p.deckName }, cur).game, [g, cur, p.deckName])
+  const { opp, opps, teams } = g, names = { a: p.deckName, b: opp, ...opps }
+  return <ReplayView {...seatView({ ...p, game: { opp, opps, teams } }, cur)} game={game} view={g.snaps ? null : { cur, names, sides, set: x => { setOwn(x); onSeat?.(x) } }} />
+}
+// view: de que lado se vê (Replay); named: ninguém nesta mesa és tu (bots, um ★, uma aposta): o fim diz quem ganhou, pelo nome
+function ReplayView({ view, named, data, game: game0, onBack, backLabel = tx('← Relatório'), deckName, pov = 'a', track = false, bets, bots, live = false, next, speed0, onSpeed, hands: hands0, onHands, onPlayFrom, score, arts: arts0, formats, owns, after }) {  // arts: {a: {nome: link}, b: …} arte própria de cada deck (torneio: game.arts; Laboratório: game.decks); formats: {a: 'Pauper', b: …} (modo casual)
   const game = useMemo(() => giantTurns(game0), [game0])
   const art = useMemo(() => ({ arts: arts0 || game.arts || (game.decks && Object.fromEntries(Object.entries(game.decks).map(([k, d]) => [k, artMapOf(d)]))), k: null }), [arts0, game]), arts = art.arts
-  const [hands, setHandsS] = useState(hands0 || 'ambas')
+  const [hands, setHandsS] = useState(hands0 || 'ambas'), [persp, setPersp] = useState(() => fpPrefs().rpersp)
   // No Coliseu o tabuleiro escala as cartas (--fit) para caber na altura do ecrã: ao abrir, ao redimensionar e em ecrã inteiro
   const boardRef = useRef(null), fitRef = useRef(null), zoomRef = useRef(null)  // zoomRef: −/⤢/+ (ajuste manual, guardado)
   useLayoutEffect(() => {
@@ -2304,7 +2357,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
       tm.forEach(clearTimeout); removeEventListener('resize', later); removeEventListener('orientationchange', later)
       window.visualViewport?.removeEventListener('resize', later); evs.forEach(e => document.removeEventListener(e, later))
     }
-  }, [game])
+  }, [game, persp])
   useLayoutEffect(() => { fitRef.current?.() })
   const setHands = v => { setHandsS(v); onHands?.(v) }
   // jogos jogados por pessoas (Forge Play, mesa estrita): fotografias do estado (game.snaps), um passo por fotografia
@@ -2411,6 +2464,8 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const fol = fpPrefs().follow, rCast = [...(s.stack || [])].reverse().find(x => tops.includes(x.p))?.p  // o adversário com um feitiço na pilha
   const rFocus = drawerSeat(rPick.current.top, tops, fol ? rCast ?? s.active : null, atkUs)
   const rLow = drawerSeat(rPick.current.mine, ['a', ...mates], fol && !giant ? s.active : null), rMate = rLow === 'a' ? null : rLow  // no Two-Headed Giant a vez é da equipa: fica quem escolheste
+  const seatWas = useRef(view?.cur)
+  if (seatWas.current !== view?.cur) { seatWas.current = view?.cur; rPick.current = { top: {}, mine: {} } }  // outro lado em baixo: as gavetas voltam a seguir quem joga
   const rChoose = (k, mine) => { rPick.current[mine ? 'mine' : 'top'].k = k; reDraw(x => x + 1) }
   const rChip = (k, mine) => <DrawerChip key={k} name={who[k]} life={lifeTxt(s[k].life)} poison={s[k].poison} hand={s[k].hand ?? 0} perms={s[k].perms.length} out={!!s[k].out} mine={mine}
     on={mine ? (k === 'a' ? !rMate : rMate === k) : rFocus === k} turn={s.active === k} atk={!mine && atkUs.includes(k)} onClick={() => rChoose(k, mine)} />
@@ -2421,9 +2476,9 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
   const gOrb = !!giant && !rDrawers  // Two-Headed Giant: uma esfera por equipa, ao centro da fila dela, no lugar das duas pequenas
   const teamOrb = ks => <TeamOrb ks={ks} names={ks.map(k => who[k])} s={s} data={data} fx={fx} fast={fast || pos.jump} start={start} giant mid />
   const sp = { noOrb: gOrb, formats, s: sD, data, fx, att, fast: fast || pos.jump, start, openZone, bets, bots, owns: own }
-  const oppHand = k => game.exact && <Hand z={s[k]} data={data} quiet={fast || pos.jump} exact opp hidden={hands !== 'ambas'} label={mates.includes(k) ? tx('Mão do parceiro') : null} />
+  const oppHand = k => game.exact && <Hand z={s[k]} data={data} quiet={fast || pos.jump} exact opp hidden={hands !== 'ambas'} />
   return (
-    <Arts.Provider value={art}><div ref={boardRef} className={`view board ${compact ? 'compact' : thin ? 'thin' : ''} ${live ? 'live' : ''} ${fast ? 'fast' : ''} ${pos.jump ? 'instant' : ''} ${fast || pos.jump ? 'quiet' : ''} ${px ? 'px' : ''}`} style={px ? { ...sideVars, ...minCardVars(px) } : sideVars}
+    <Arts.Provider value={art}><div ref={boardRef} className={`view board ${compact ? 'compact' : thin ? 'thin' : ''} ${live ? 'live' : ''} ${fast ? 'fast' : ''} ${pos.jump ? 'instant' : ''} ${fast || pos.jump ? 'quiet' : ''} ${px ? 'px' : ''} ${persp ? 'rpersp' : ''}`} style={px ? { ...sideVars, ...minCardVars(px) } : sideVars}
       onPointerOver={onOver} onPointerLeave={() => zoom && !zoom.pin && setZoom(null)}
       onPointerDown={onPress} onPointerUp={unPress} onPointerCancel={unPress} onPointerMove={unPress} onClick={onTap} onContextMenu={e => { if (e.target.closest('[data-z]')) e.preventDefault() }}>
       <div className="rp-bar">
@@ -2431,7 +2486,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
         {score?.wins ? <ScoreN sc={score} ended={ended} game={game} who={who} fm={fm} /> : score ? <Score sc={score} ended={ended} winner={game.teams && game.winner in game.teams ? (game.teams[game.winner] === game.teams.a ? 'a' : 'b') : game.winner} a={mates.length ? [deckName, ...mates.map(k => who[k])].join(' + ') : deckName} b={mates.length ? tops.map(k => who[k]).join(' + ') : game.opp} fa={!mates.length && fm('a')} fb={!mates.length && fm('b')} />
           : formats ? <b>{S.map((k, j) => <span key={k}>{j ? (multi ? ' · ' : ' vs ') : ''}{who[k]} {fm(k)}</span>)}</b> : <b>{multi ? (game.teams ? [...new Set(S.map(k => game.teams[k]))].map(t => S.filter(k => game.teams[k] === t).map(k => who[k]).join(' + ')).join(' vs ') : S.map(k => who[k]).join(' · ')) : `${deckName} vs ${game.opp}`}</b>}
         {live && <span className="livepill">{tx('● a jogar')}</span>}
-        {!score && ended && <span className="muted small">{endWhy(game) ? `${endWhy(game).t} · ${tx('turno {t}', { t: game.turns })}` : tx('jogo {g} · {r} no turno {t}', { g: game.g, r: pov !== 'a' ? (lost(game.winner) || game.winner === 'a' ? tx('venceu «{d}»', { d: who[game.winner] }) : tx('empate')) : game.winner === 'a' ? tx('vitória') : lost(game.winner) ? tx('derrota') : tx('empate'), t: game.turns })}</span>}
+        {!score && ended && <span className="muted small">{endWhy(game) ? `${endWhy(game).t} · ${tx('turno {t}', { t: game.turns })}` : tx('jogo {g} · {r} no turno {t}', { g: game.g, r: pov !== 'a' || named ? (lost(game.winner) || game.winner === 'a' ? tx('venceu «{d}»', { d: who[game.winner] }) : tx('empate')) : game.winner === 'a' ? tx('vitória') : lost(game.winner) ? tx('derrota') : tx('empate'), t: game.turns })}</span>}
       </div>
       <div className={`rp-ctrl ${more ? 'more' : ''}`}>
         <button onClick={() => go(0)} title={tx('Início')} aria-label={tx('Início')}>⏮</button>
@@ -2441,10 +2496,13 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
         <button onClick={() => go(evs.length)} title={live ? tx('Ir para o momento atual') : tx('Fim')} aria-label={tx('Fim')}>⏭</button>
         <span className="rp-zoom"><button onClick={() => zoomRef.current?.(-0.1)} title={tx('Mais pequeno')}>−</button><button onClick={() => zoomRef.current?.(0)} title={tx('Ajustar ao ecrã (volta a detetar a altura)')}>⤢</button><button onClick={() => zoomRef.current?.(0.1)} title={tx('Maior')}>+</button></span>
         <button className="rp-more" onClick={() => setMore(!more)} aria-expanded={more} title={tx('Velocidade, mãos e turno')}>⚙</button>
+        {view && <button className="rp-turn" onClick={() => view.set(view.sides[(view.sides.indexOf(view.cur) + 1) % view.sides.length])} title={tx('Virar a mesa: ver do lado de {p}', { p: view.names[view.sides[(view.sides.indexOf(view.cur) + 1) % view.sides.length]] })} aria-label={tx('Virar a mesa')}>⇅</button>}
+        <button className="rp-x rp-persp" aria-pressed={persp} onClick={() => { setFpPrefs({ rpersp: !persp }); setPersp(!persp) }} title={tx('Lado de cima em perspetiva')} aria-label={tx('Lado de cima em perspetiva')}>⏢</button>
         {compact && <button className={`rp-logbtn ${logOpen ? 'on' : ''}`} onClick={() => setLogOpen(x => !x)} aria-expanded={logOpen} title={tx('Registo do jogo')} aria-label={tx('Registo do jogo')}>📜</button>}
         <label className="sl rp-speed"><span>{jsx(tx('Velocidade {x}'), { x: <b>{speed}×</b> })}</span><input type="range" min="0.5" max="8" step="0.5" value={speed} onChange={e => setSpeed(+e.target.value)} /></label>
-        {onPlayFrom && !live && !multi && <button className="rp-x" onClick={() => { setPlaying(false); onPlayFrom(s, game) }} title={tx('Abre esta posição no Forge e jogas tu com o teu deck')}>{tx('🎮 Jogar daqui')}</button>}
+        {onPlayFrom && !live && !multi && (game.decks || !view || view.cur === 'a') && <button className="rp-x" onClick={() => { setPlaying(false); onPlayFrom(s, game) }} title={tx('Abre esta posição no Forge e jogas tu com {d}, o deck de baixo', { d: deckName })}>{tx('🎮 Jogar daqui')}</button>}
         <CardPx className="rp-x" onChange={setPx} min />
+        {view && multi && <select className="rp-x rp-seat" value={view.cur} onChange={e => view.set(e.target.value)} aria-label={tx('Quem fica em baixo')} title={tx('Quem fica em baixo')}>{view.sides.map(k => <option key={k} value={k}>{tx('Em baixo: {p}', { p: short(view.names[k]) })}</option>)}</select>}
         <select className="rp-x" value={hands} onChange={e => setHands(e.target.value)} aria-label={tx('Mãos à vista')}>{HANDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <select className="rp-x" value={s.turn || ''} onChange={e => go(evs.findIndex(x => x.t === +e.target.value))} aria-label={tx('Ir para o turno')}>{turns.map(t => <option key={t} value={t}>{tx('Turno {t}', { t })}</option>)}</select>
         <div className="rp-time">
@@ -2452,13 +2510,13 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           <input type="range" className="rp-scrub" min="0" max={evs.length} value={i} onChange={e => { setPlaying(false); go(+e.target.value) }} aria-label={tx('Posição no jogo')} />
         </div>
         <span className="muted small">{i}/{evs.length}</span>
-        {multi && !compact && <button className="rp-dw" aria-pressed={rDrawers} onClick={() => { setRAll(rDrawers); setFpPrefs({ multi: rDrawers ? 'all' : 'drawers' }) }} title={rDrawers ? tx('Ver todos os jogadores ao mesmo tempo') : tx('Gavetas: tu e um adversário de cada vez')}>{rDrawers ? `⊞ ${tx('Todos')}` : `⊟ ${tx('Gavetas')}`}</button>}
+        {multi && !compact && <button className="rp-dw" aria-pressed={rDrawers} onClick={() => { setRAll(rDrawers); setFpPrefs({ multi: rDrawers ? 'all' : 'drawers' }) }} title={rDrawers ? tx('Ver todos os jogadores ao mesmo tempo') : tx('Gavetas: um adversário de cada vez')}>{rDrawers ? `⊞ ${tx('Todos')}` : `⊟ ${tx('Gavetas')}`}</button>}
         {!compact && <button className="rp-flat" onClick={flat} aria-pressed={thin} title={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')} aria-label={thin ? tx('Mostrar o topo todo') : tx('Achatar o topo: uma linha só e mais altura para a mesa')}>{thin ? '▾' : '▴'}</button>}
       </div>
-      {rDrawers && <div className="fp-drawer top" role="group" aria-label={tx('Adversários')}>{tops.map(k => rChip(k))}
+      {rDrawers && <div className="fp-drawer top" role="group" aria-label={tx('Jogadores de cima')}>{tops.map(k => rChip(k))}
         {innerWidth > innerHeight && <button type="button" className="fs-mini fp-dall" onClick={() => setRAll(true)} title={tx('Ver todos os jogadores ao mesmo tempo')} aria-label={tx('Ver todos os jogadores ao mesmo tempo')}>⊞</button>}</div>}
-      {rDrawers && mates.length > 0 && <div className="fp-drawer bottom" role="group" aria-label={tx('A tua equipa')}>{['a', ...mates].map(k => rChip(k, true))}</div>}
-      {multi && !rDrawers && compact && <button type="button" className="fs-mini fp-dback" onClick={() => setRAll(false)} title={tx('Gavetas: tu e um adversário de cada vez')} aria-label={tx('Gavetas: tu e um adversário de cada vez')}>⊟</button>}
+      {rDrawers && mates.length > 0 && <div className="fp-drawer bottom" role="group" aria-label={tx('Equipa de baixo')}>{['a', ...mates].map(k => rChip(k, true))}</div>}
+      {multi && !rDrawers && compact && <button type="button" className="fs-mini fp-dback" onClick={() => setRAll(false)} title={tx('Gavetas: um adversário de cada vez')} aria-label={tx('Gavetas: um adversário de cada vez')}>⊟</button>}
       <div className="bwrap">
         <div className={`table ${multi && !rDrawers ? 'multi' : ''} ${track && pov ? `track-${pov}` : ''} ${S.some(k => s[k]?.perms?.some(p => p.attacking)) ? 'combat-on' : ''}`}>
           {rDrawers ? <Side key={rFocus} k={rFocus} name={who[rFocus]} {...sp} top who={who} hit={hit.has(rFocus)} hand={oppHand(rFocus)} />
@@ -2491,7 +2549,7 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
           {ranks && <PlaceStones key={game.id ?? game.g} places={ranks} quiet={fast && !live} />}
           {ended && (
             <div className={`endbanner ${ranks ? 'ranked' : ''} ${game.stopped ? 'draw stopped' : !game.winner || game.winner === 'draw' ? 'draw' : pov === 'a' ? (game.winner === 'a' ? 'win' : 'loss') : !pov ? 'neutral' : game.winner === pov ? 'win' : 'loss'}`} role="status">
-              <b>{endWhy(game)?.t || (game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: winNames, t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns }))}</b>
+              <b>{endWhy(game)?.t || (game.stopped ? tx('⏹ Interrompido no turno {t} (não conta)', { t: game.turns || s.turn || 0 }) : pov !== 'a' || named ? (!game.winner || game.winner === 'draw' ? tx('Empate') : tx('«{d}» venceu no turno {t}', { d: winNames, t: game.turns })) : game.winner === 'a' ? (mates.length ? tx('Vitória da equipa no turno {t}', { t: game.turns }) : tx('Vitória no turno {t}', { t: game.turns })) : !lost(game.winner) ? tx('Empate') : mates.length ? tx('Derrota da equipa no turno {t}', { t: game.turns }) : multi ? `${game.places ? tx('{p} lugar', { p: ord(game.places.indexOf('a') + 1) }) : tx('Derrota')}${s.a.out ? ` — ${tx('eliminado no turno {n}', { n: s.a.out })}` : ''}` : tx('Derrota no turno {t}', { t: game.turns }))}</b>
               {endWhy(game) && <span>{endWhy(game).why}</span>}
               {ranks && pov === 'a' && ranks.a !== 1 && <span className="eb-win">🏆 <b>{S.filter(k => ranks[k] === 1).map(k => who[k]).join(' + ')}</b></span>}
               {ranks ? <ol className="eb-places">{S.filter(k => ranks[k]).sort((x, y) => ranks[x] - ranks[y]).map(k => <li key={k} className={duel(ranks) ? (ranks[k] === 1 ? 'win' : 'lose') : `r${Math.min(ranks[k], 4)}`}><i aria-label={ord(ranks[k])}>{mark(ranks[k], duel(ranks))}</i><span>{who[k]}</span><small>♥ {lifeTxt(s[k].life)}{s[k].out ? ` · ${tx('eliminado no turno {n}', { n: s[k].out })}` : ''}</small></li>)}</ol>
@@ -2501,7 +2559,9 @@ export default function Replay({ data, game: game0, onBack, backLabel = tx('← 
                 {next?.has && playing && next.auto && <Countdown key={`${game.g}-${next.secs}`} secs={next.secs} onDone={next.go} />}
                 <button onClick={() => go(0)}>{tx('⏮ ver de novo')}</button>
                 {next?.has && <button className="primary" onClick={next.go}>{tx('seguinte ▶')}</button>}
-                {!next?.has && live && <span className="muted small">{tx('o próximo jogo ainda está a ser jogado…')}</span>}
+                {next?.wait && <span className="muted small">{tx('À espera do próximo jogo de {p}…', { p: next.wait })}</span>}
+                {next?.other && <button onClick={next.other}>{tx('Ver outro jogo entretanto')}</button>}
+                {!next?.has && !next?.wait && live && <span className="muted small">{tx('o próximo jogo ainda está a ser jogado…')}</span>}
               </span>
             </div>
           )}

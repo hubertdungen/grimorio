@@ -7,6 +7,7 @@ import { tx } from './i18n.js'
 import { useBackClose } from './backnav.js'
 
 export default function LiveJob({ data, job, onClose }) {
+  const [seat, setSeat] = useState('a')
   useBackClose(true, onClose)  // «voltar» do telemóvel fecha esta janela
   const [game, setGame] = useState(null), [gone, setGone] = useState(false)
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function LiveJob({ data, job, onClose }) {
         {gone ? <p className="muted">{tx('Este jogo já não está no servidor (acabou há mais de uma hora ou o servidor reiniciou).')}</p>
           : !game ? <p className="muted"><span className="spin-dot" /> {tx('A ligar ao jogo…')}</p>
             : !game.events.length ? <p className="muted"><span className="spin-dot" /> {tx('O Forge está a arrancar o jogo…')}</p>
-              : <Replay key={game.key} data={data} game={game} live={!!game.inProgress} deckName={job.names?.a || 'A'} pov={null} onBack={onClose} backLabel={tx('× Fechar')} />}
+              : <Replay key={game.key} data={data} game={game} seat={seat} onSeat={setSeat} live={!!game.inProgress} deckName={job.names?.a || 'A'} pov={null} onBack={onClose} backLabel={tx('× Fechar')} />}
         {(gone || !game?.events?.length) && <button onClick={onClose}>{tx('Fechar')}</button>}
       </div>
     </div>, document.body)

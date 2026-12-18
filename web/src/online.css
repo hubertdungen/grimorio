@@ -16,7 +16,6 @@
 /* separadores e o estado da partilha */
 .on-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .on-tabs { flex: none; } .on-view .on-tabs button { min-height: 38px; padding: 6px 14px; font-size: 13.5px; } .on-view .on-tabs button b { margin-left: 4px; }
-.on-bar .tour-slot { flex: 1; }
 .on-netchip { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 600; }
 .on-netchip i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .on-netchip.up { border-color: #3dcf7a77; color: #bbf7d0; } .on-netchip.up i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
@@ -131,7 +130,6 @@
   .on-head { gap: 10px; } .on-title h2 { font-size: 19px; }
   .on-cta { width: 100%; display: grid; grid-template-columns: 1fr 1fr; } .on-cta .on-big { padding: 0 10px; font-size: 14px; }
   .on-netchip { margin-left: 0; }
-  .on-bar .tour-slot { display: none; }
   .on-tabs { width: 100%; } .on-view .on-tabs button { flex: 1; justify-content: center; }
   .on-room { padding: 12px; }
   .on-room-act { margin-left: 0; width: 100%; } .on-room-act > button.primary { flex: 1; }

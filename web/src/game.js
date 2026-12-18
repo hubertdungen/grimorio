@@ -719,8 +719,28 @@ export function swapSide(v, x) {
   return walk(v, '')
 }
 
+// uma réplica vista do lado de x: x passa para baixo (o lugar «a») e tudo o que é por lado acompanha (nomes, apostas, placar…)
+export function seatView(p, x) {
+  if (!x || x === 'a' || !p.game) return p
+  const sw = k => (k === x ? 'a' : k === 'a' ? x : k), keys = o => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [sw(k), v]))
+  const { decks, ...g } = p.game, n = keys({ a: p.deckName, b: g.opp, ...g.opps }), { a, ...opps } = n
+  const score = !p.score ? p.score : g.teams ? (g.teams[x] === g.teams.a ? p.score : swapSide(p.score, 'b')) : swapSide(p.score, x)  // 2 contra 2: o placar é das equipas
+  const maps = Object.fromEntries(['owns', 'bets', 'bots', 'formats', 'arts'].filter(k => p[k]).map(k => [k, keys(p[k])]))
+  return { ...p, ...maps, score, deckName: a, pov: p.pov ? sw(p.pov) : p.pov, game: { ...swapSide(g, x), opp: n.b, ...(g.opps && { opps }), ...(decks && { decks: keys(decks) }) } }
+}
+
+// Quem fica em baixo ao ver um jogo (seats: participantes pela ordem dos lugares). O Forge sorteia quem se senta primeiro:
+// sem isto, o lado mudava de jogo para jogo. pin = escolhido à mão nesta partida; me = o meu deck; favs = os ★; bets = onde
+// apostei; last = quem estava em baixo no jogo anterior; order = a partida (sempre a mesma ordem nos jogos dela)
+export function pickSeat(seats, { pin, me, favs = [], bets = [], last, order = [] } = {}) {
+  const i = [pin, me, ...favs, ...bets, last, ...order].find(q => q != null && seats.includes(q))
+  return i ?? seats[0]
+}
+
 // Torneio ao vivo: que jogo abrir quando o que se está a ver acaba. fl = jogos acabados por ordem (cada um com m = partida),
-// i = índice do que se vê, mode = 'ultimo' | 'ordem' | 'mesa', home = { mid, gid } (a mesa seguida e o último jogo dela visto),
+// i = índice do que se vê, mode = 'jogador' | 'ultimo' | 'ordem' | 'mesa', home = { mid, gid, pl, favs } (a mesa seguida, o último jogo
+// dela visto, quem está em baixo e os ★). 'jogador': os jogos dele; eliminado, os de quem o venceu (e assim até à final); à espera
+// da próxima partida dele, outro ★ que já tenha jogo;
 // done(mid) = a partida dessa mesa já acabou. Devolve { x, away } (away: espreita outra mesa e volta) ou null (esperar).
 export function nextGame(fl, i, mode, home, done) {
   if (i < 0 || !fl[i]) return null
@@ -729,6 +749,18 @@ export function nextGame(fl, i, mode, home, done) {
     const same = fl.find(x => x.m.id === home.mid && x.id > home.gid && x.id !== fl[i].id)
     if (same) return { x: same }
     return fl[i + 1] ? { x: fl[i + 1], away: !done(home.mid) } : null
+  }
+  if (mode === 'jogador') {
+    const cur = fl[i], after = q => fl.find(x => x.id > cur.id && x.m.p.includes(q)), seen = new Set()
+    for (let q = home.pl; q != null && q >= 0 && !seen.has(q);) {
+      seen.add(q)
+      const x = after(q)
+      if (x) return { x, pl: q }  // pl: quem fica em baixo (o vencedor, se quem se seguia caiu)
+      const m = fl.filter(y => y.m.p.includes(q)).at(-1)?.m  // a última partida dele: quem a ganhou é quem se segue
+      q = m?.st === 'done' ? m.win : null
+    }
+    const f = (home.favs || []).map(after).filter(Boolean).sort((x, y) => x.id - y.id)[0]
+    return f ? { x: f } : null
   }
   const last = fl[fl.length - 1]
   return last.id !== fl[i].id ? { x: last } : null

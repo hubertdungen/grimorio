@@ -7,8 +7,12 @@ const wins = []  // janelas abertas, a última por cima
 let skip = 0, later = [], onView = null
 // enquanto um history.back() nosso não chega, as entradas novas esperam (senão o «back» desfazia a entrada errada)
 const run = f => (skip ? later.push(f) : f())
+// fechar à mão tira a entrada; várias fechadas no mesmo instante saem num só salto (dois history.back() seguidos davam um só
+// «popstate»: o skip ficava a mais e o «voltar» seguinte perdia-se)
+let drop = 0
+const unwind = () => { if (!drop++) run(() => { skip++; queueMicrotask(() => { const n = drop; drop = 0; history.go(-n) }) }) }
 addEventListener('popstate', e => {
-  if (skip) { if (!--skip) { const q = later; later = []; q.forEach(f => f()) } return }
+  if (skip) { if (!--skip) { const q = later; later = []; q.forEach(run) } return }
   if (wins.length) return wins.pop().close()
   if (e.state?.v) onView?.(e.state.v)
 })
@@ -30,7 +34,7 @@ export function useBackClose(open, onClose) {
     return () => {
       const k = wins.indexOf(me)
       if (k < 0) return  // já fechada pelo «voltar»
-      wins.splice(k, 1); skip++; history.back()
+      wins.splice(k, 1); unwind()
     }
   }, [open])
 }

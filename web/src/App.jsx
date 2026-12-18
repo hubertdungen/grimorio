@@ -172,7 +172,7 @@ function LiveBar({ guest, go, data }) {
       <span className="live-dot" aria-hidden="true" />
       {lab && <button onClick={() => go('bots')} title={tx('Ver os testes ao vivo')}>🧪 {tx('Laboratório')} · {labDeck ? `${labDeck} · ` : ''}{lab}</button>}
       {!lab && others.map(x => <button key={x.id} onClick={() => setWatchJob(x)} title={tx('Ver ao vivo (teste lançado noutro separador ou dispositivo)')}>🧪 {tx('Laboratório')} · {x.names?.a} {tx('contra')} {x.names?.b}{x.status === 'queued' ? ` · ${tx('na fila ({p})', { p: x.position || 1 })}` : ''}</button>)}
-      {tour.map(t => <button key={t.id} onClick={() => { try { localStorage.setItem('grimorio.torneio', t.id) } catch { /* sem armazenamento */ } go('torneio') }} title={tx('Ver o torneio')}>{/^🏆/.test(t.name || '') ? '' : '🏆 '}{t.name}</button>)}
+      {tour.map(t => <button key={t.id} onClick={() => { try { localStorage.setItem('grimorio.torneio', t.id); localStorage.setItem('grimorio.torneio.vista', 'ver') } catch { /* sem armazenamento */ } go('torneio'); dispatchEvent(new CustomEvent('grimorio:tour', { detail: t.id })) }} title={tx('Ver o torneio')}>{/^🏆/.test(t.name || '') ? '' : '🏆 '}{t.name}</button>)}
       {arena && <button onClick={() => go('ratings')} title={tx('Ver a Arena ao vivo')}>⚔ {tx('Arena')} · {arena.a} {tx('contra')} {arena.b} · {arena.wa}–{arena.wb}</button>}
     </div>
     {watchJob && data && <LiveJob data={data} job={watchJob} onClose={() => setWatchJob(null)} />}
@@ -711,7 +711,7 @@ export default function App() {
             <b className="col-title"><Icon n="coliseu" /> {tx('Coliseu')}</b><span className="muted small">{deck.name} · {fmt.name}</span>
             <span className="seg">{COL_MODES.filter(([k]) => !guest || GUEST_MODES.includes(k)).map(([k, ic, l]) => <button key={k} className={cm === k ? 'on' : ''} onClick={() => setColMode(k)}><Icon n={ic} />{l}{k === 'taverna' && <TvBadge b={tvb} />}</button>)}</span>
             <button className="fs-btn" onClick={fullscreen} title={isTouch() ? tx('Ecrã inteiro') : tx('Ecrã inteiro — Shift+F (sair: este botão, Shift+F ou Esc)')}>⛶<span> {tx('Ecrã inteiro')}</span></button>
-            <button className="link small" onClick={() => goTab('deck')}>{tx('voltar ao deck')}</button>
+            {deck.id && <button className="link small" onClick={() => goTab('deck')} title={tx('Sai do Coliseu e abre o deck no Construir')}>← {tx('voltar ao deck')}</button>}
           </div>
           <div hidden={guest || colMode !== 'bots'}>{!guest && <>{!forge && <NeedsForge compact />}<LabView {...{ data, deck, fmt, act, ctx, playFrom }} /></>}</div>
           {colMode === 'jogar' && !guest && (forge ? <PlayView data={data} deck={deck} fmt={fmt} fromState={fromState} /> : <NeedsForge />)}
