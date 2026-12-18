@@ -7,6 +7,8 @@ import { count as zoneCount } from './deck.js'
 import { deckIndices, stats, sampleHand, exportList, landOdds } from './deck.js'
 import { CardTile, Mana, Oracle, Tags, price, Empty, Stars, TrophyStars, CatHead, FoldAll, SymTxt } from './ui.jsx'
 import { showCardPeek, hideCardPeek, pressPeek, useFolded, delayedPeek } from './deckview.js'
+import { GROUP_MODES, useGroupMode, groupCards } from './deckgroup.js'
+import { StackCol } from './Stacks.jsx'
 import { deckPoints, deckSplit, trophyStars, perfOf as troPerf } from './trophyvalue.js'
 import Map3D from './Map3D.jsx'
 import { autoBuild } from './autobuild.js'
@@ -2248,24 +2250,28 @@ const ZONE_T = { main: tx('Mover para o deck'), side: tx('Mover para o sideboard
 export const BadCards = createContext(null)
 export const badProps = (bad, n) => (bad?.has(n) ? { 'data-bad': '', title: bad.get(n) } : {})
 
-export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
+export function DeckGrid({ data, deck, fmt, act, ctx, lead = null, stacks = false }) {
   const bad = useContext(BadCards)
   // 🔎 procurar no deck: nome, tipo ou texto; esconde o resto (e as secções vazias)
   const [q, setQ] = useState(''), qq = q.trim().toLowerCase()
   const hit = c => !qq || [c.n, c.t, c.o].some(x => (x || '').toLowerCase().includes(qq))
   const [bySec, setBySec] = useState(false), ds = useDeckSel()
-  const fold = useFolded()
+  const fold = useFolded(), [gm, setGm] = useGroupMode()
   const secOf = new Map()
   if (bySec) for (const g of deck.groups || []) for (const n of g.cartas) if (!secOf.has(n)) secOf.set(n, g.nome)
-  const groups = {}
-  for (const [n, q] of Object.entries(deck.main)) {
-    const c = data.byName.get(n)
-    if (!c || !hit(c)) continue
-    const g = bySec ? `ia:${secOf.get(n) || 'Outras'}` : c.mt  // as mesmas chaves da lista (App.jsx), para abrir/fechar em conjunto
-    ;(groups[g] ||= []).push([c, q])
+  const groups = {}, lab = {}
+  if (bySec) {
+    for (const [n, q] of Object.entries(deck.main)) {
+      const c = data.byName.get(n)
+      if (!c || !hit(c)) continue
+      ;(groups[`ia:${secOf.get(n) || 'Outras'}`] ||= []).push([c, q])  // as mesmas chaves da lista (App.jsx), para abrir/fechar em conjunto
+    }
+  } else {
+    const all = Object.entries(deck.main).map(([n, q]) => [data.byName.get(n), q]).filter(([c]) => c && hit(c))
+    for (const g of groupCards(all, gm)) { groups[g.key] = g.items; lab[g.key] = g.label }
   }
-  const order = (bySec ? [...(deck.groups || []).map(g => `ia:${g.nome}`), 'ia:Outras'] : TYPES).filter((g, k, a) => groups[g] && a.indexOf(g) === k)
-  const label = g => (g === 'ia:Outras' ? tx('Outras') : g.startsWith('ia:') ? g.slice(3) : TYPE_LABEL[g] || g)
+  const order = bySec ? [...(deck.groups || []).map(g => `ia:${g.nome}`), 'ia:Outras'].filter((g, k, a) => groups[g] && a.indexOf(g) === k) : Object.keys(groups)
+  const label = g => (g === 'ia:Outras' ? tx('Outras') : g.startsWith('ia:') ? g.slice(3) : lab[g] || g)
   const zoneHead = (k, label, z, note) => <CatHead label={label} cards={Object.entries(z).map(([n, q]) => [data.byName.get(n), q])} shut={fold.shut(k)} onToggle={() => fold.toggle(k)}>{note}</CatHead>
   // cópias divididas por várias artes (terrenos básicos): um cartão por arte, com as suas cópias; as que sobram, com a principal
   const tile = ({ c, q, zone }) => {
@@ -2293,6 +2299,7 @@ export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
       </div>
     </div>
   )
+  const zmoves = z => ['main', ...(fmt.side ? ['side'] : []), 'maybe'].filter(x => x !== z).map(x => [x, ZONE_T[x]])
   const cmdAll = deck.commanders.map(n => data.byName.get(n)).filter(Boolean), cmd = cmdAll.filter(hit)
   const sum = z => Object.values(z).reduce((s, q) => s + q, 0)
   const zoneCards = z => Object.keys(z || {}).map(n => data.byName.get(n)).filter(c => c && hit(c))
@@ -2304,6 +2311,7 @@ export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
       <div className="cat-tools">
       {lead}
       <span className="dg-search"><input type="search" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ('') }} placeholder={`🔎 ${tx('Procurar no deck…')}`} aria-label={tx('Procurar no deck')} title={tx('Nome, tipo ou texto (ex.: «draw», «Goblin»); Esc limpa')} />{qq && <small className="muted">{tx('{n} carta|{n} cartas', { n: found })}</small>}</span>
+      <label className="grp-by"><span>{tx('Agrupar')}</span><select value={gm} onChange={e => { setGm(e.target.value); setBySec(false) }} aria-label={tx('Agrupar por')}>{GROUP_MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       {deck.groups?.length > 0 && (
         <div className="seg viewby"><button className={!bySec ? 'on' : ''} onClick={() => setBySec(false)}><span>{tx('Por tipo')}</span></button><button className={bySec ? 'on' : ''} onClick={() => setBySec(true)}><span>{tx('Por secções (IA)')}</span></button><button className="link small viewby-x" onClick={() => { setBySec(false); act.clearGroups?.() }} title={tx('Apagar as secções da IA deste deck')}>✕ {tx('remover secções')}</button></div>
       )}
@@ -2313,6 +2321,15 @@ export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
       {!ds.sel && <TokensBtn className="small" {...{ deck, act }} />}
       <FoldAll keys={[...order, ...(sum(deck.side) ? ['side'] : []), ...(sum(deck.maybe || {}) ? ['maybe'] : [])]} f={fold} />
       </div>
+      {stacks ? (
+        <div className="st-board">
+          {cmd.length > 0 && <StackCol label={fmt.cmd === 'oathbreaker' ? 'Oathbreaker' : tx('Comandante')} cards={cmd.map(c => [c, 1])} zone="main" fk="cmd" {...{ deck, act, fold, bad }} sel={ds.sel} toggle={ds.toggle} />}
+          {order.map(g => <StackCol key={g} label={label(g)} cards={groups[g]} zone="main" fk={g} moves={zmoves('main')} {...{ deck, act, fold, bad }} sel={ds.sel} toggle={ds.toggle} />)}
+          {sideC.length > 0 && <StackCol label="Sideboard" cards={sideC.map(c => [c, deck.side[c.n]])} zone="side" fk="side" moves={zmoves('side')} {...{ deck, act, fold, bad }} sel={null} />}
+          {maybeC.length > 0 && <StackCol label="Maybeboard" cards={maybeC.map(c => [c, deck.maybe[c.n]])} zone="maybe" fk="maybe" moves={zmoves('maybe')} {...{ deck, act, fold, bad }} sel={null} />}
+          {!qq && <section className="dg-basics"><h4>{tx('Terrenos básicos')}</h4><BasicBar {...{ data, deck, ctx, act }} /></section>}
+        </div>
+      ) : <>
       {cmd.length > 0 && (
         <section><h4>{fmt.cmd === 'oathbreaker' ? 'Oathbreaker' : tx('Comandante')}</h4><div className="dg-row">{cmd.map(c => (
           <div key={c.i} className={`dg-tile dg-cmd${ds.sel?.has(c.n) ? ' picked' : ''}`} {...badProps(bad, c.n)}><span className="dg-crown" title={tx('Comandante')}>♛</span><button className="dg-img" onClick={() => (ds.sel ? ds.toggle(c.n) : act.open(c))}><img src={img(c, 'normal', false, pidOf(deck, c.n))} alt={c.n} /></button>
@@ -2337,6 +2354,7 @@ export function DeckGrid({ data, deck, fmt, act, ctx, lead = null }) {
           {maybeC.map(c => tile({ c, q: deck.maybe[c.n], zone: 'maybe' }))}
         </div>}</section>
       )}
+      </>}
       {qq && !found && <p className="muted">{tx('Nenhuma carta do deck tem «{q}».', { q: q.trim() })}</p>}
     </div>
   )

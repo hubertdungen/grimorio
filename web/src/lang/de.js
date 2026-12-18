@@ -6528,4 +6528,12 @@ export default {
   "sacrifica": "opfert",
   "(a não ser que pague)": "(außer der Beherrscher bezahlt)",
   "{c}: escolhe {n} opções.": "{c}: Wähle {n} Optionen.",
+  "Sem agrupamento": "Keine Gruppierung",
+  "Subtipo": "Untertyp",
+  "Tipo → Subtipo": "Typ → Untertyp",
+  "Todas as cartas": "Alle Karten",
+  "Sem subtipo": "Ohne Untertyp",
+  "Agrupar": "Gruppieren",
+  "Agrupar por": "Gruppieren nach",
+  "Pilhas": "Stapel",
 }

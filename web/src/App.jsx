@@ -19,6 +19,7 @@ import { emptyDeck, count, parseList, exportList, sourceOf, exportFor } from './
 import { createPortal } from 'react-dom'
 import { VOC } from './vocab.js'
 import { Logo, Mana, CatHead, FoldAll } from './ui.jsx'
+import { GROUP_MODES, useGroupMode, groupCards } from './deckgroup.js'
 import { SearchView, SuggestView, MapView, CombosView, AnalysisView, CardModal, AutoBuildDialog, AIDialog, DeckGrid, ArtPicker, BasicBar, useDeckSel, SelBar, deckFit, BadCards, badProps } from './Views.jsx'
 import { landProd } from './AnalysisDash.jsx'
 import { addNotes, analyse as epicAnalyse, suggest as epicSuggest } from './epic.js'
@@ -742,11 +743,11 @@ export default function App() {
               <label className="dt-name"><span aria-hidden="true">✎</span><input className="deck-name" value={deck.name} onChange={e => setDeck(d => ({ ...d, name: e.target.value }))} aria-label={tx('Nome do deck')} placeholder={tx('Nome do deck')} enterKeyHint="done" onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }} /></label>
               <button className="ep-btn" onClick={() => setShowEpic(true)} title={tx('Epificar nomes: sugestões de nomes épicos para este deck')} aria-label={tx('Epificar nomes')}>✨</button>
               {(deck.commanders?.[0] || deck.cover) && deck.art?.[deck.commanders?.[0] || deck.cover] && <button className="hero-src small" onClick={() => setHeroSrc(heroSrc === 'edicao' ? 'escolhida' : 'edicao')} title={heroSrc === 'edicao' ? tx('Fundo: a arte da edição. Clica para usar a arte escolhida (a tua imagem)') : tx('Fundo: a arte escolhida (a tua imagem). Clica para usar a arte da edição, sem moldura')} aria-label={tx('Arte do fundo')}>🖼</button>}
-              <div className="seg viewby"><button className={deckView === 'grelha' ? 'on' : ''} onClick={() => setDeckView('grelha')}><i>▦</i><span>{tx('Grelha')}</span></button><button className={deckView === 'lista' ? 'on' : ''} onClick={() => setDeckView('lista')}><i>☰</i><span>{tx('Lista')}</span></button></div>
+              <div className="seg viewby"><button className={deckView === 'grelha' ? 'on' : ''} onClick={() => setDeckView('grelha')}><i>▦</i><span>{tx('Grelha')}</span></button><button className={deckView === 'pilhas' ? 'on' : ''} onClick={() => setDeckView('pilhas')}><i>▤</i><span>{tx('Pilhas')}</span></button><button className={deckView === 'lista' ? 'on' : ''} onClick={() => setDeckView('lista')}><i>☰</i><span>{tx('Lista')}</span></button></div>
               </div>
               <ColorStrip data={data} deck={deck} className="cs-top" />
-              {deckView === 'grelha' && <div className="grid-autos">{(!fmt.size[1] || total < fmt.size[1]) && <button className="auto-btn" onClick={() => setShowAuto(true)}>✦ {tx('Completar deck automaticamente')}</button>}<button className="ai-btn" onClick={() => setShowAI(true)}>✦ {tx('Assistente IA')} <span className="muted small">({tx('extra')})</span></button></div>}  {/* no telemóvel o painel do deck (onde estes vivem) está escondido */}
-              {deckView === 'grelha' ? <><DeckGrid {...{ data, deck, fmt, act, ctx }} lead={<UndoBtns act={act} hist={histN} />} /><DeckActions bar {...{ data, deck, ctx, act, delDeck, setShowImport, setShowRefresh }} /></> : <div className="deck-mobile"><DeckPanel {...{ data, deck, setDeck, fmt, ctx, act, issues, errors, total, delDeck, setShowImport, setShowAuto, setShowAI, setShowRefresh, setShowEpic, hist: histN }} /></div>}
+              {deckView !== 'lista' && <div className="grid-autos">{(!fmt.size[1] || total < fmt.size[1]) && <button className="auto-btn" onClick={() => setShowAuto(true)}>✦ {tx('Completar deck automaticamente')}</button>}<button className="ai-btn" onClick={() => setShowAI(true)}>✦ {tx('Assistente IA')} <span className="muted small">({tx('extra')})</span></button></div>}  {/* no telemóvel o painel do deck (onde estes vivem) está escondido */}
+              {deckView !== 'lista' ? <><DeckGrid stacks={deckView === 'pilhas'} {...{ data, deck, fmt, act, ctx }} lead={<UndoBtns act={act} hist={histN} />} /><DeckActions bar {...{ data, deck, ctx, act, delDeck, setShowImport, setShowRefresh }} /></> : <div className="deck-mobile"><DeckPanel {...{ data, deck, setDeck, fmt, ctx, act, issues, errors, total, delDeck, setShowImport, setShowAuto, setShowAI, setShowRefresh, setShowEpic, hist: histN }} /></div>}
             </div>
           )}
         </main>
@@ -882,15 +883,17 @@ function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, 
   const ds = useDeckSel()
   const fold = useFolded()
   const bySec = viewBy === 'grupos' && deck.groups?.length
+  const [gm, setGm] = useGroupMode()
   const secOf = new Map()
   if (bySec) for (const g of deck.groups) for (const n of g.cartas) if (!secOf.has(n)) secOf.set(n, g.nome)
-  const groups = {}
-  for (const [n, q] of Object.entries(deck.main)) {
-    const c = data.byName.get(n)
-    const t = bySec ? secOf.get(n) || 'Outras' : c ? c.mt : 'Desconhecidas'  // chaves internas; o rótulo vem de GROUP_L
-    ;(groups[t] ||= []).push([n, q, c])
+  const groups = {}, lab = {}
+  if (bySec) for (const [n, q] of Object.entries(deck.main)) (groups[secOf.get(n) || 'Outras'] ||= []).push([n, q, data.byName.get(n)])
+  else {
+    const all = Object.entries(deck.main).map(([n, q]) => [data.byName.get(n), q]).filter(([c]) => c)
+    for (const g of groupCards(all, gm)) { groups[g.key] = g.items.map(([c, q]) => [c.n, q, c]); lab[g.key] = g.label }
+    for (const [n, q] of Object.entries(deck.main)) if (!data.byName.get(n)) (groups.Desconhecidas ||= []).push([n, q, undefined])
   }
-  const order = bySec ? [...deck.groups.map(g => g.nome), 'Outras'].filter((t, k, a) => groups[t] && a.indexOf(t) === k) : [...TYPES, 'Desconhecidas'].filter(t => groups[t])
+  const order = bySec ? [...deck.groups.map(g => g.nome), 'Outras'].filter((t, k, a) => groups[t] && a.indexOf(t) === k) : Object.keys(groups)
   const fk = t => (bySec ? `ia:${t}` : t)  // chave da categoria fechada (as secções da IA à parte dos tipos)
   const [min, max] = fmt.size
   const zones = ['main', ...(fmt.side ? ['side'] : []), 'maybe']
@@ -952,6 +955,7 @@ function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, 
         <button className="auto-btn" onClick={() => setShowAuto(true)}>✦ {tx('Completar deck automaticamente')}</button>
       )}
       <button className="ai-btn" onClick={() => setShowAI(true)}>✦ {tx('Assistente IA')} <span className="muted small">({tx('extra')})</span></button>
+      <label className="grp-by"><span>{tx('Agrupar')}</span><select value={gm} onChange={e => { setGm(e.target.value); setViewBy('tipo') }} aria-label={tx('Agrupar por')}>{GROUP_MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       {deck.groups?.length > 0 && (
         <div className="seg viewby"><button className={viewBy === 'tipo' ? 'on' : ''} onClick={() => setViewBy('tipo')}><span>{tx('Por tipo')}</span></button><button className={viewBy === 'grupos' ? 'on' : ''} onClick={() => setViewBy('grupos')}><span>{tx('Por secções (IA)')}</span></button><button className="link small viewby-x" onClick={() => { setViewBy('tipo'); act.clearGroups() }} title={tx('Apagar as secções da IA deste deck')}>✕ {tx('remover secções')}</button></div>
       )}
@@ -982,7 +986,7 @@ function DeckPanel({ data, deck, setDeck, fmt, ctx, act, issues, errors, total, 
       {order.length > 0 && <div className="cat-tools"><SelBar s={ds} {...{ deck, data, act }} /><FoldAll keys={[...order.map(fk), ...(count(deck.side) ? ['side'] : []), ...(count(deck.maybe || {}) ? ['maybe'] : [])]} f={fold} /></div>}
       {order.map(t => (
         <section key={t} className="cat">
-          <CatHead label={GROUP_L[t] || TYPE_LABEL[t] || t} cards={groups[t].map(([, q, c]) => [c, q])} shut={fold.shut(fk(t))} onToggle={() => fold.toggle(fk(t))} />
+          <CatHead label={GROUP_L[t] || lab[t] || t} cards={groups[t].map(([, q, c]) => [c, q])} shut={fold.shut(fk(t))} onToggle={() => fold.toggle(fk(t))} />
           {!fold.shut(fk(t)) && <>
             {t === 'Land' && <BasicBar {...{ data, deck, ctx, act }} />}
             <ul>{groups[t].sort((a, b) => (a[2]?.cmc ?? 0) - (b[2]?.cmc ?? 0) || a[0].localeCompare(b[0])).map(([n, q, c]) => row({ n, q, c, zone: 'main' }))}</ul>

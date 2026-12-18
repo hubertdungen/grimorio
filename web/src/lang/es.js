@@ -6528,4 +6528,12 @@ export default {
   "sacrifica": "sacrifica",
   "(a não ser que pague)": "(a menos que pague)",
   "{c}: escolhe {n} opções.": "{c}: elige {n} opciones.",
+  "Sem agrupamento": "Sin agrupar",
+  "Subtipo": "Subtipo",
+  "Tipo → Subtipo": "Tipo → Subtipo",
+  "Todas as cartas": "Todas las cartas",
+  "Sem subtipo": "Sin subtipo",
+  "Agrupar": "Agrupar",
+  "Agrupar por": "Agrupar por",
+  "Pilhas": "Pilas",
 }
