@@ -16,7 +16,7 @@ import SideboardStep from './SideboardStep.jsx'
 import { FreeMatches } from './FreeRooms.jsx'
 import { Cup, PLACE, TIERS, KIND, tierOf } from './Library.jsx'
 import { trophyValue, TIER_PTS, KIND_W, BLUE_W, PTS_STARS, PERF_STARS, starPoints, perfQ, perfOf } from './trophyvalue.js'
-import { swapSide, nextGame, mixTake, genShape } from './game.js'
+import { pickSeat, nextGame, mixTake, genShape } from './game.js'
 import { DIFF_INFO, getBots } from './difficulty.js'
 import { ask } from './confirm.jsx'
 import { DeckView } from './DeckPeek.jsx'
@@ -115,14 +115,15 @@ const dLabel = d => DIFF_INFO[d.id]?.label || d.label  // o nosso rótulo (tradu
 
 // Depois de um jogo acabar (a ver um torneio ao vivo): o mais recente, por ordem, ou a mesma mesa. Guardado no browser.
 const NEXT_K = 'grimorio.torneio.proximo'
-export const nextModeOf = () => { try { return localStorage.getItem(NEXT_K) || 'ultimo' } catch { return 'ultimo' } }
+export const nextModeOf = () => { try { return localStorage.getItem(NEXT_K) || 'jogador' } catch { return 'jogador' } }
 export function NextMode({ value, onChange }) {
   const [v, setV] = useState(value || nextModeOf)
   const set = x => { setV(x); try { localStorage.setItem(NEXT_K, x) } catch { /* sem armazenamento */ } onChange?.(x) }
   return (
-    <label className="fmt next-mode" title={tx('A mesma mesa: segue a próxima partida desta mesa; se ainda não houver, mostra o jogo seguinte de outra mesa e volta à tua quando ela tiver jogo novo')}>
+    <label className="fmt next-mode" title={tx('O mesmo jogador: segue quem está em baixo até ao fim e, se for eliminado, quem o venceu. A mesma mesa: segue a próxima partida desta mesa; se ainda não houver, mostra o jogo seguinte de outra mesa e volta à tua quando ela tiver jogo novo')}>
       <span>{tx('Depois de um jogo')}</span>
       <select value={v} onChange={e => set(e.target.value)}>
+        <option value="jogador">{tx('o mesmo jogador (por omissão)')}</option>
         <option value="ultimo">{tx('o mais recente')}</option>
         <option value="ordem">{tx('por ordem (o seguinte a acabar)')}</option>
         <option value="mesa">{tx('a mesma mesa')}</option>
@@ -130,6 +131,21 @@ export function NextMode({ value, onChange }) {
     </label>
   )
 }
+
+// sair de um torneio à mão (não o F5): da próxima vez abre no torneio, e não no jogo que se estava a ver
+export const leaveGame = () => { try { sessionStorage.removeItem('grimorio.torneio.jogo') } catch { /* sem armazenamento */ } }
+
+// os ★ de cada torneio (quem quero ver, marcado com um toque) e o último que ficou em baixo: {tid: {p: [índices], l}}
+const FAV_K = 'grimorio.torneio.fav'
+const favAll = () => { try { return JSON.parse(ls(FAV_K)) || {} } catch { return {} } }
+function saveFav(tid, v) { const { [tid]: old, ...o } = favAll(); ls(FAV_K, JSON.stringify(Object.fromEntries([...Object.entries(o).slice(-59), [tid, { ...old, ...v }]]))) }
+const FavCtx = createContext(null)  // {has: Set, flip(i)}
+function FavStar({ i, name }) {
+  const f = useContext(FavCtx), on = f?.has.has(i)
+  return f && <button type="button" className={`fav-star ${on ? 'on' : ''}`} aria-pressed={!!on} onClick={e => { e.stopPropagation(); f.flip(i) }} title={on ? tx('Deixar de seguir {d}', { d: name }) : tx('Seguir {d}: fica em baixo nos jogos que vês', { d: name })} aria-label={on ? tx('Deixar de seguir {d}', { d: name }) : tx('Seguir {d}: fica em baixo nos jogos que vês', { d: name })}>{on ? '★' : '☆'}</button>
+}
+// quem fica em baixo quando não há ★ nem deck meu: sorteado uma vez e fica (por omissão), ou sorteado em cada partida
+const SEAT_K = 'grimorio.torneio.lado', SHOW_K = 'grimorio.torneio.ver'
 
 // Definições: destacar os meus decks (a azul) em todos os torneios — desligado por omissão
 const HL_K = 'grimorio.torneio.destacar'
@@ -141,21 +157,27 @@ export function HighlightMine() {
 
 export default function TournamentView({ data, fmt, deckId, guest }) {
   // os torneios (o Online, com as salas, está no Online.jsx)
+  // quatro separadores; um torneio aberto ('ver') é um nível abaixo de onde se abriu (from) e «voltar» sobe um nível de cada vez
   const VK = 'grimorio.torneio.vista', TABS = ['criar', 'gerar', 'ver', 'registo', 'apostas']
-  const [view, setViewS] = useState(() => { const v = TABS.includes(ls(VK)) ? ls(VK) : 'criar'; return guest && (v === 'criar' || v === 'gerar') ? 'registo' : v })
-  const setView = v => { setViewS(v); ls(VK, v) }
-  const [tid, setTid] = useState(null)
-  const [slot, setSlot] = useState(null)  // ao lado das abas: o «← Voltar ao torneio» de um jogo aberto vai para aqui
+  const [view, setViewS] = useState(() => { const v = TABS.includes(ls(VK)) ? ls(VK) : 'registo'; return guest && (v === 'criar' || v === 'gerar') ? 'registo' : v })
+  const setView = v => { if (v !== 'ver') leaveGame(); setViewS(v); ls(VK, v) }
+  const [tid, setTid] = useState(null), [from, setFrom] = useState('registo')
+  const [slot, setSlot] = useState(null)  // por baixo das abas: o caminho («← Torneios», «← nome do torneio»)
   const [list, setList] = useState([])
   const loadList = () => j('/api/tournaments').then(l => { setList(l); return l }).catch(() => [])
   useEffect(() => {  // ao entrar: volta ao torneio que estava aberto, ou ao que está a decorrer
     loadList().then(l => {
       const last = ls('grimorio.torneio'), on = l.find(x => x.id === last) || l.find(x => x.status === 'running')
       if (on) { setTid(on.id); if (ls(VK) === 'ver' || !ls(VK)) setView('ver') }
-      else if (view === 'ver') setView('criar')
+      else if (view === 'ver' || !ls(VK)) setView(l.length || guest ? 'registo' : 'criar')
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const open = id => { setTid(id); ls('grimorio.torneio', id); setView('ver') }
+  const open = id => { if (view === 'apostas') setFrom('apostas'); else if (view !== 'ver') setFrom('registo'); setTid(id); ls('grimorio.torneio', id); setView('ver') }
+  const up = () => { if (from === 'registo') loadList(); setView(from) }
+  useBackClose(view === 'ver' && !!tid, up)  // «voltar» do telemóvel/browser: o mesmo que o botão
+  const openRef = useRef(open)
+  useEffect(() => { openRef.current = open })
+  useEffect(() => { const f = e => openRef.current(e.detail); addEventListener('grimorio:tour', f); return () => removeEventListener('grimorio:tour', f) }, [])  // a barra «a decorrer», com esta vista já aberta
   const [table, setTableS] = useState(null)  // mesa livre aberta (volta a ela com F5)
   const setTable = t => { setTableS(t); try { if (t) sessionStorage.setItem('grimorio.mesalivre', t); else sessionStorage.removeItem('grimorio.mesalivre') } catch { /* sem armazenamento */ } }
   useEffect(() => {  // no Ao vivo: os outros torneios a decorrer ao lado das apostas
@@ -172,16 +194,15 @@ export default function TournamentView({ data, fmt, deckId, guest }) {
   return (
     <OwnCtx.Provider value={own}><div className={`view tour ${hlOn() ? 'hl-mine' : ''}`}>
       <div className="tour-top"><div className="seg tour-nav">
-        {!guest && <button className={view === 'criar' ? 'on' : ''} onClick={() => setView('criar')}><IL n="criar" t={tx('✦ Criar')} /></button>}
-        {!guest && <button className={view === 'gerar' ? 'on' : ''} onClick={() => setView('gerar')}><IL n="dados" t={tx('🎲 Gerador')} /></button>}
-        <button className={view === 'ver' ? 'on' : ''} onClick={() => setView('ver')} disabled={!tid}><IL n="torneio" t={tx('🏆 Ao vivo')} /></button>
-        {<button className={view === 'registo' ? 'on' : ''} onClick={() => { loadList(); setView('registo') }}><IL n="registo" t={tx('📜 Registo')} /> <b>{list.length}</b></button>}
-        <button className={view === 'apostas' ? 'on' : ''} onClick={() => setView('apostas')}><IL n="moeda" t={tx('🪙 Apostas')} /></button>
-      </div><span className="tour-slot" ref={setSlot} /></div>
+        {[['registo', 'torneio', tx('🏆 Torneios'), list.length], ...(guest ? [] : [['criar', 'criar', tx('✦ Criar')], ['gerar', 'dados', tx('🎲 Gerador')]]), ['apostas', 'moeda', tx('🪙 Apostas')]].map(([k, ico, l, n]) => { const on = view === k || (view === 'ver' && from === k)
+          return <button key={k} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => { if (k === 'registo') loadList(); setView(k) }}><IL n={ico} t={l} />{n > 0 && <b>{n}</b>}</button> })}
+      </div></div>
+      <div className="tour-slot" ref={setSlot} />
       {view === 'criar' && !guest && <Create data={data} fmt0={fmt} deckId={deckId} onCreated={id => { loadList(); open(id) }} />}
       {view === 'gerar' && !guest && <Generator data={data} onCreated={() => { loadList(); setView('registo') }} />}
-      {view === 'ver' && tid && <Live key={tid} data={data} tid={tid} slot={slot} running={list.filter(x => x.status === 'running')} open={open} openTable={setTable} onGone={() => { loadList(); setView('registo') }} />}
+      {view === 'ver' && tid && <Live key={tid} data={data} tid={tid} slot={slot} up={{ label: from === 'apostas' ? tx('Apostas') : tx('Torneios'), go: up }} running={list.filter(x => x.status === 'running')} open={open} openTable={setTable} onGone={() => { loadList(); setView('registo') }} />}
       {view === 'apostas' && <BetsTab open={open} />}
+      {view === 'registo' && list.some(x => x.status === 'running') && <RunningTours list={list.filter(x => x.status === 'running')} open={open} />}
       {view === 'registo' && <Registry data={data} list={list} open={open} reload={loadList} />}
     </div></OwnCtx.Provider>
   )
@@ -939,7 +960,9 @@ const roundName = (m, k) => (m.b === 'W' ? (m.r === k ? tx('Final') : m.r === k 
 
 // as imagens de perfil das pessoas por detrás dos decks (tournament.people_avs: {índice: imagem}) vão em cada jogador e no pódio
 const withAv = x => (x?.pav ? { ...x, players: (x.players || []).map((p, i) => (x.pav[i] ? { ...p, av: x.pav[i] } : p)), podium: x.podium?.map(p => (x.pav[p.i] ? { ...p, av: x.pav[p.i] } : p)) } : x)
-function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
+// o caminho por cima do torneio: o botão diz para onde se volta; here = onde se está
+const Crumbs = ({ slot, label, go, here, children }) => { const x = <nav className="crumbs" aria-label={tx('Onde estás')}><button type="button" className="crumb-up" onClick={go}>← {label}</button>{here && <span className="crumb-here">{here}</span>}{children}</nav>; return slot ? createPortal(x, slot) : x }
+function Live({ data, tid, onGone, slot, up, running = [], open, openTable }) {
   const [t, setT0] = useState(null), setT = x => setT0(withAv(x))
   const deckOwn = useContext(OwnCtx)  // id do deck -> meu / ami / com (a etiqueta de cada lugar no tabuleiro)
   const [err, setErr] = useState('')
@@ -952,14 +975,19 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
   const setFollow = v => { setFollowS(v); ls('grimorio.torneio.seguir', v ? '1' : '0') }
   const [pause, setPause] = useState(() => { try { return JSON.parse(localStorage.getItem('grimorio.pausa')) || { secs: 5, auto: true } } catch { return { secs: 5, auto: true } } })
   const setPausePref = v => { setPause(v); try { localStorage.setItem('grimorio.pausa', JSON.stringify(v)) } catch { /* sem armazenamento */ } }
-  const [onlyMine, setOnlyMineS] = useState(() => ls('grimorio.torneio.meus') === '1')
-  const setOnlyMine = v => { setOnlyMineS(v); ls('grimorio.torneio.meus', v ? '1' : '0') }
+  const [show, setShowS] = useState(() => ls(SHOW_K) || (ls('grimorio.torneio.meus') === '1' ? 'meus' : 'todos'))  // que jogos se seguem: todos, os dos ★ ou os meus
+  const setShow = v => { setShowS(v); ls(SHOW_K, v) }
+  const [favs, setFavs] = useState(() => favAll()[tid]?.p || [])
+  const favCtx = useMemo(() => ({ has: new Set(favs), flip: i => { const p = favs.includes(i) ? favs.filter(x => x !== i) : [...favs, i]; setFavs(p); saveFav(tid, { p }) } }), [favs, tid])
+  const [seatMode, setSeatModeS] = useState(() => ls(SEAT_K) || 'fica')
+  const setSeatMode = v => { setSeatModeS(v); ls(SEAT_K, v) }
+  const pins = useRef({}), drawn = useRef({})  // por partida: quem escolhi à mão para ficar em baixo, e quem calhou em sorte
   const lastSeen = useRef(null)
   const [nextMode, setNextMode] = useState(nextModeOf)
   // o teu deck aparece nos jogos como «Hubert - Deck X» (o nome da conta à frente)
   const [who, setWho] = useState('')
   useEffect(() => { fetch('/api/me').then(r => r.json()).then(x => setWho(x.user ? x.user[0].toUpperCase() + x.user.slice(1) : '')).catch(() => {}) }, [])
-  const home = useRef({ mid: null, gid: 0 })  // «a mesma mesa»: a mesa seguida e o último jogo dela já visto
+  const home = useRef({ mid: null, gid: 0, pl: favAll()[tid]?.l })  // «a mesma mesa»: a mesa seguida e o último jogo dela já visto
   // sons: partida acabada e campeão (só quando muda, não ao abrir um torneio já acabado)
   const heard = useRef(null)
   const ding = x => {
@@ -981,17 +1009,19 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
   const P = t?.players || []
   const games = useMemo(() => (t ? t.matches.flatMap(m => m.g.map((x, k) => ({ ...x, m, k })).filter(x => !x.h || x.r)).sort((a, b) => a.id - b.id) : []), [t])  // os das pessoas só com fotografias do estado (x.r)
   const fmt = FORMAT[t?.format] || FORMAT.modern
-  const fl = useMemo(() => (onlyMine && t?.me != null ? games.filter(x => x.m.p.includes(t.me)) : games), [games, onlyMine, t?.me])  // o que se segue
+  const want = show === 'meus' && t?.me != null ? [t.me] : show === 'favs' ? favs : []
+  const fl = useMemo(() => (want.length ? games.filter(x => x.m.p.some(i => want.includes(i))) : games), [games, want.join()])  // o que se segue
   const openGame = async (x, away = false) => {  // away: salto para outra mesa à espera da seguida (mantém-na)
-    if (!away) home.current = { mid: x.m.id, gid: x.id }
+    if (!away) Object.assign(home.current, { mid: x.m.id, gid: x.id })
     else if (x.m.id === home.current.mid) home.current.gid = x.id
     try {
-      let g = await j(`/api/tournaments/${tid}/games/${x.id}`)
+      const g = await j(`/api/tournaments/${tid}/games/${x.id}`)
       // em baixo («o nosso lado»): o meu deck; se não joga, o deck em que apostei (nesta partida, senão o campeão)
       const bet = k => (bets.b?.bets || []).filter(b => b.status !== 'refund' && (k === 'champ' ? b.kind === 'champ' : b.mid === x.m.id)).map(b => b.pick)
-      const side0 = t.me != null && g.seats.includes(t.me) ? t.me : g.seats.find(i => bet('match').includes(i)) ?? g.seats.find(i => bet('champ').includes(i))
-      const me0 = side0 == null ? -1 : g.seats.indexOf(side0)
-      if (me0 > 0) { const sv = [...g.seats]; [sv[0], sv[me0]] = [sv[me0], sv[0]]; g = { ...swapSide(g, 'abcd'[me0]), seats: sv } }  // o meu deck fica em baixo, no lugar do jogador
+      // (o Forge sorteia os lugares a cada jogo: sem isto o lado de baixo saltava de um deck para outro)
+      const betOn = [...bet('match'), ...bet('champ')], rand = drawn.current[x.m.id] ??= g.seats[Math.floor(Math.random() * g.seats.length)]
+      const low = pickSeat(g.seats, { pin: pins.current[x.m.id], me: t.me, favs, bets: betOn, last: seatMode === 'fica' ? home.current.pl : null, order: [rand] })
+      if (!away) { home.current.pl = low; saveFav(tid, { l: low }) }
       const names = g.seats.map(i => (i === t.me && who ? `${who} - ${P[i]?.name || '?'}` : P[i]?.name || '?')), m = x.m
       const prev = m.g.slice(0, x.k).filter(y => !y.x)
       // a equipa (ou o deck) de cada lado: no 2 contra 2 os dois primeiros da partida contra os outros dois
@@ -1000,8 +1030,8 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
         // a condição de vitória do torneio: o que decide um empate, a ronda a bater (contra-relógio) e quem ganhou se foi por ela
         ...(t.tie && t.type !== 'mesas' && { tie: t.tie, beat: t.tie === 'clock' ? (v => (v.length ? turnL(Math.min(...v)) : null))(prev.filter(y => y.w != null && y.t).map(y => turnOf(y, t.table))) : null,
           res: m.st === 'done' && m.tie && x.id === m.g.at(-1)?.id ? (m.win != null && teamOf(m.win) === mineT ? 'a' : 'b') : null }) } : null
-      const mk = side0 == null ? -1 : g.seats.indexOf(side0)  // o fim do jogo conta como vitória/derrota do meu lado
-      setWatch({ gid: x.id, mid: m.id, seats: g.seats, deckName: names[0], pov: mk >= 0 ? 'abcd'[mk] : null, score, formats: t.casual ? Object.fromEntries(g.seats.map((i, k) => ['abcd'[k], FORMAT[P[i]?.format]?.name || P[i]?.format])) : null, game: { ...g, g: x.k + 1, opp: names[1], ...(names.length > 2 && { opps: Object.fromEntries(names.slice(1).map((nm, k) => ['bcd'[k], nm])) }), startLife: t.table && t.table !== 'equipas' ? 30 : t.casual ? baseLife(t.format, names.length) : fmt.cmd ? 40 : 20 } })
+      const mk = [t.me, ...favs, ...betOn].includes(low) ? g.seats.indexOf(low) : -1  // o fim do jogo conta como vitória/derrota de quem sigo
+      setWatch({ gid: x.id, mid: m.id, seat: 'abcd'[g.seats.indexOf(low)], seats: g.seats, deckName: names[0], pov: mk >= 0 ? 'abcd'[mk] : null, score, formats: t.casual ? Object.fromEntries(g.seats.map((i, k) => ['abcd'[k], FORMAT[P[i]?.format]?.name || P[i]?.format])) : null, game: { ...g, g: x.k + 1, opp: names[1], ...(names.length > 2 && { opps: Object.fromEntries(names.slice(1).map((nm, k) => ['bcd'[k], nm])) }), startLife: t.table && t.table !== 'equipas' ? 30 : t.casual ? baseLife(t.format, names.length) : fmt.cmd ? 40 : 20 } })
     } catch (e) { setErr(e.message) }
   }
   // F5: volta a abrir o jogo que estava a ser visto (guardado na sessão do browser)
@@ -1028,6 +1058,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
     if (stick) { const nx = fl.find(x => x.m.id === stick.mid && x.id > stick.gid); if (nx) { setStick(null); openGame(nx) } }
   }, [fl]) // eslint-disable-line react-hooks/exhaustive-deps
   const bets = useBets(tid, t)
+  useBackClose(!!watch, () => setWatch(null)); useBackClose(!!sb, () => setSb(null))
   const queued = useRef(new Set())  // partidas minhas na fila do Forge Play: quando o jogo abre, vou para a mesa
   useEffect(() => {
     const m = t?.matches.find(x => queued.current.has(x.id) && x.play && x.by === t.you)
@@ -1052,11 +1083,11 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
   if (sb) {
     const m = t.matches.find(x => x.id === sb.mid), go = d => { setSb(null); playMine(sb.mid, { main: d.main, side: d.side }) }
     return <div className="view play pv"><section className="card">
-      <SideboardStep data={data} deck={sb.deck} base={sb.base} fmt={FORMAT[t.format]} onReady={go} onKeep={go} extra={<button onClick={() => setSb(null)}>{tx('← Voltar ao torneio')}</button>}>
+      <SideboardStep data={data} deck={sb.deck} base={sb.base} fmt={FORMAT[t.format]} onReady={go} onKeep={go} extra={<button onClick={() => setSb(null)}>← {t.name}</button>}>
         <h3>{tx('Sideboard para o jogo {g}', { g: (m?.g.length || 0) + 1 })} <span className="muted small">{t.name} · Bo{t.bo}{m && ` · ${t.players[m.p[0]]?.name} ${m.w[0]}–${m.w[1]} ${t.players[m.p[1]]?.name}`}</span></h3>
       </SideboardStep></section></div>
   }
-  if (playing) return <>{slot && createPortal(<button onClick={() => setPlaying(null)}>{tx('← Voltar ao torneio')}</button>, slot)}
+  if (playing) return <><Crumbs slot={slot} label={t.name} go={() => setPlaying(null)} here={tx('o teu jogo do torneio')} />
     <div className="view play fp-view">
       <div className="row-btns fp-bar"><b>🏆 {t?.name}</b> <span className="muted small">{tx('o teu jogo do torneio')}</span>
         <button className="link small" onClick={async () => { if (!(await ask('abandonar', { title: tx('Abandonar este jogo?'), body: tx('O jogo não conta: a partida volta a ficar à tua espera. Para perder o jogo, usa «desistir» na mesa.'), ok: tx('Abandonar') }))) return; await post(`/api/playnet/${playing}/stop`).catch(() => {}); setPlaying(null) }}>■ {tx('Abandonar')}</button></div>
@@ -1066,9 +1097,11 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
           {...(more ? { onAgain: () => { setPlaying(null); playMine(m.id) }, againLabel: tx('Jogo seguinte da partida (Bo{b})', { b: t.bo }) } : {})} />
       })()}</div></>
   const del = async () => { if (!(await ask('torneio', { title: tx('Apagar o torneio «{t}» e todos os jogos dele?', { t: t.name }), ok: tx('Apagar') }))) return; await j(`/api/tournaments/${tid}`, { method: 'DELETE' }); onGone() }
-  const nextOf = i => nextGame(fl, i, nextMode, home.current, mid => t.matches.find(m => m.id === mid)?.st === 'done')  // «Depois de um jogo»
+  const nameOf = i => (i == null ? '—' : P[i]?.name)
+  const nextOf = i => nextGame(fl, i, nextMode, { ...home.current, favs }, mid => t.matches.find(m => m.id === mid)?.st === 'done')  // «Depois de um jogo»
   if (watch) {
-    const i = fl.findIndex(x => x.id === watch.gid), nx = nextOf(i)
+    const i = fl.findIndex(x => x.id === watch.gid), nx = i < 0 ? null : nextOf(i), wm = t.matches.find(x => x.id === watch.mid), gk = games.find(x => x.id === watch.gid)?.k
+    const low = watch.seats['abcd'.indexOf(watch.seat)], other = nextMode === 'jogador' && !nx && i >= 0 ? fl.at(-1).id > watch.gid && fl.at(-1) : null  // à espera do próximo jogo de quem sigo: outro que já acabou
     // as minhas apostas em cada lugar deste jogo: a da partida e a do campeão (lugar a, b… -> «50 × 2,10»)
     const myBets = {}, od = v => Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     for (const [k, i] of (watch.seats || []).entries()) {
@@ -1085,12 +1118,11 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
     const waiting = stick?.mid === watch.mid
     const nextBtn = sameNext ? <button onClick={() => { setStick(null); openGame(sameNext) }}>⏭ {tx('Jogo seguinte desta partida')}</button>
       : matchOn ? <button className={waiting ? 'on' : ''} onClick={() => setStick(waiting ? null : { mid: watch.mid, gid: watch.gid })} title={tx('Abre sozinho o próximo jogo desta partida quando acabar')}>{waiting ? `⏳ ${tx('À espera do jogo seguinte…')}` : `⏭ ${tx('Ver o jogo seguinte desta partida')}`}</button> : null
-    return <>{slot ? createPortal(<><button onClick={() => setWatch(null)}>{tx('← Voltar ao torneio')}</button>{nextBtn}</>, slot) : nextBtn && <div className="row-btns">{nextBtn}</div>}<Replay key={watch.gid} data={data} game={watch.game} after={(wm => wm?.st === 'done' && wm.b !== 'P' && (t.bo > 1 || wm.tie || t.tie) && Math.max(...wm.g.map(x => x.id)) === watch.gid ? <MatchEnd m={wm} st={t} names={P.map(p => p?.name)} /> : null)(t.matches.find(x => x.id === watch.mid))} deckName={watch.deckName} pov={watch.pov} track bets={myBets} owns={Object.fromEntries((watch.seats || []).map((i, k) => ['abcd'[k], ownOf(P[i], deckOwn)]))} bots={Object.fromEntries((watch.seats || []).map((i, k) => { const d = DIFF_INFO[P[i]?.difficulty]; return ['abcd'[k], d && { label: d.label, title: tx('Bot do Forge: {d} — {r}', { d: d.label, r: d.resumo }) }] }).filter(x => x[1]))} score={watch.score} formats={watch.formats} onBack={slot ? null : () => setWatch(null)} backLabel={tx('← Voltar ao torneio')}
+    return <><Crumbs slot={slot} label={t.name} go={() => setWatch(null)} here={`#${t.matches.indexOf(wm) + 1} · ${tx('jogo {g}', { g: (gk ?? 0) + 1 })}`}>{nextBtn}</Crumbs><Replay key={watch.gid} data={data} game={watch.game} seat={watch.seat} named={low !== t.me} onSeat={k => { const q = watch.seats['abcd'.indexOf(k)]; pins.current[watch.mid] = q; home.current.pl = q; saveFav(tid, { l: q }); setWatch(w => ({ ...w, seat: k })) }} after={(wm => wm?.st === 'done' && wm.b !== 'P' && (t.bo > 1 || wm.tie || t.tie) && Math.max(...wm.g.map(x => x.id)) === watch.gid ? <MatchEnd m={wm} st={t} names={P.map(p => p?.name)} /> : null)(t.matches.find(x => x.id === watch.mid))} deckName={watch.deckName} pov={watch.pov} track bets={myBets} owns={Object.fromEntries((watch.seats || []).map((i, k) => ['abcd'[k], ownOf(P[i], deckOwn)]))} bots={Object.fromEntries((watch.seats || []).map((i, k) => { const d = DIFF_INFO[P[i]?.difficulty]; return ['abcd'[k], d && { label: d.label, title: tx('Bot do Forge: {d} — {r}', { d: d.label, r: d.resumo }) }] }).filter(x => x[1]))} score={watch.score} formats={watch.formats} onBack={slot ? null : () => setWatch(null)} backLabel={tx('← Voltar ao torneio')}
       live={going && follow && i >= 0 && i === fl.length - 1} speed0={pause.speed} onSpeed={v => setPausePref({ ...pause, speed: v })} hands={pause.hands || 'ambas'} onHands={h => setPausePref({ ...pause, hands: h })}
-      next={follow && i >= 0 ? { has: !!nx, go: () => nx && openGame(nx.x, nx.away), secs: pause.secs, auto: pause.auto } : null} /></>
+      next={(follow || !going) && i >= 0 ? { has: !!nx, go: () => { if (nx) { home.current.pl = nx.pl ?? home.current.pl; openGame(nx.x, nx.away) } }, secs: pause.secs, auto: pause.auto, ...(going && nextMode === 'jogador' && !nx && { wait: nameOf(low), other: other && (() => openGame(other, true)) }) } : null} /></>
   }
   const lives = (t.lives || (t.live ? [t.live] : [])).map(L => ({ L, lm: t.matches.find(m => m.id === L.match) })).filter(x => x.lm), lm = lives[0]?.lm
-  const nameOf = i => (i == null ? '—' : P[i]?.name)
   // torneio em que jogo eu: a minha partida pronta (ou já na mesa do Forge Play)
   const myGame = t.play_me && t.status === 'running' && t.me != null ? t.matches.find(m => m.st === 'ready' && m.p.includes(t.me)) : null
   const k = Math.max(...t.matches.filter(m => m.b === 'W').map(m => m.r), 1)
@@ -1118,7 +1150,8 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
   const hostView = t.you !== 'guest' && !t.you?.startsWith('guest:')
   const bk = bracket || (t.type === 'grupos' && t.final)
   return (
-    <div className={`lv st-${t.status}`}>
+    <FavCtx.Provider value={favCtx}><div className={`lv st-${t.status}`}>
+      {up && <Crumbs slot={slot} label={up.label} go={up.go} />}
       <section className="card lv-hero">
         <div className="tl-top">
           <h3><TypeIco k={t.type} /> {t.name}</h3>
@@ -1158,20 +1191,23 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
           <div key={lm.id} className={`lv-now-c ${L.status === 'queued' ? 'queued' : ''} ${lm.p.includes(t.me) ? 'mine' : ''}`}>
             <div className="lv-now-h">{L.status === 'queued' ? <span>⏳ {tx('Na fila do Forge (posição {p})', { p: L.position })}</span> : <span className="lv-live"><i className="lv-dot" /> {tx('A jogar')}</span>}
               <span className="muted">#{num[lm.id]} · {mLabel(lm)} · {tx('jogo {g}', { g: lm.g.length + 1 })}</span></div>
-            {lm.b === 'T' ? <TeamVs m={lm} P={P} data={data} me={t.me} bo={t.bo} nameOf={nameOf} /> : <div className="lv-now-vs">{(L.seats || lm.p).map((i, x) => <span key={i} className={`lv-now-p ${i === t.me ? 'me' : ''}`}>{x > 0 && <i className="lv-vs">vs</i>}<Thumb data={data} p={P[i]} /><b title={nameOf(i)}>{nameOf(i)}</b>{lm.p.length === 2 && t.bo > 1 && <em className="lv-sc">{lm.w[lm.p.indexOf(i)]}</em>}</span>)}</div>}
+            {lm.b === 'T' ? <TeamVs m={lm} P={P} data={data} me={t.me} bo={t.bo} nameOf={nameOf} /> : <div className="lv-now-vs">{(L.seats || lm.p).map((i, x) => <span key={i} className={`lv-now-p ${i === t.me ? 'me' : ''} ${favCtx.has.has(i) ? 'fav' : ''}`}>{x > 0 && <i className="lv-vs">vs</i>}<Thumb data={data} p={P[i]} /><b title={nameOf(i)}>{nameOf(i)}</b><FavStar i={i} name={nameOf(i)} />{lm.p.length === 2 && t.bo > 1 && <em className="lv-sc">{lm.w[lm.p.indexOf(i)]}</em>}</span>)}</div>}
             {Object.keys(lm.sb || {}).length > 0 && <small className="muted" title={Object.entries(lm.sb).map(([i, sw]) => `${nameOf(+i)}: ${sw.map(s => `+${s.q} ${s.in} −${s.q} ${s.out}`).join(', ')}`).join('\n')}>{tx('⇄ com sideboard:')} {Object.keys(lm.sb).map(i => nameOf(+i)).join(', ')}</small>}
           </div>))}</div>}
         {!lm && !myGame && !t.free && t.status === 'running' && !(t.hold && !t.matches.some(m => m.g.length || m.job)) && t.matches.some(m => m.st === 'ready' && (m.how || 'forge') === 'forge') && <p className="tl-now muted"><span className="spin-dot" /> {tx('À espera da vez no Forge…')}</p>}
         {meLine && <p className={`me-line ${ms.phase}`}><Thumb data={data} p={P[t.me]} /><span><small>{tx('O meu deck · {d}', { d: P[t.me]?.name })}</small><b>{ms.phase === 'done' ? `${(t.type !== 'gauntlet' || ms.place[0] === 1) && MEDAL[ms.place[0] - 1] || '🎖'} ` : ''}{meLine}</b></span></p>}
         <div className="tl-watch">
-          <Tgl on={follow} set={setFollow}>{tx('Seguir ao vivo (abre cada jogo quando acaba)')}</Tgl>
-          {fl.length > 0 && <button onClick={() => openGame(fl[fl.length - 1])}>{onlyMine && t.me != null ? tx('▶ último jogo meu') : tx('▶ último jogo')}</button>}
+          {going && <Tgl on={follow} set={setFollow}>{tx('Seguir ao vivo (abre cada jogo quando acaba)')}</Tgl>}
+          <span className="seg lv-show" role="group" aria-label={tx('Que jogos seguir')}>{[['todos', tx('Todos')], ['favs', `★ ${tx('Favoritos')}`], ...(t.me != null ? [['meus', tx('Só os meus')]] : [])].map(([k, l]) => { const on = (show === 'meus' && t.me == null ? 'todos' : show) === k
+            return <button key={k} type="button" className={`${on ? 'on' : ''} ${k}`} aria-pressed={on} onClick={() => setShow(k)}>{l}{k === 'favs' && favs.length > 0 && <b>{favs.length}</b>}</button> })}</span>
+          {fl.length > 0 && <button onClick={() => openGame(fl[fl.length - 1])}>{tx('▶ último jogo')}</button>}
           <details className="tl-more"><summary>⚙ {tx('Como ver os jogos')}</summary><div>
-            {follow && <NextMode value={nextMode} onChange={setNextMode} />}
+            {(follow || !going) && <NextMode value={nextMode} onChange={setNextMode} />}
+            <Field label={tx('Quem fica em baixo')}><select value={seatMode} onChange={e => setSeatMode(e.target.value)}><option value="fica">{tx('sorteado uma vez, e fica')}</option><option value="sorteio">{tx('sorteado em cada partida')}</option></select></Field>
             <Field label={tx('Pausa entre jogos')}><select value={pause.secs} onChange={e => setPausePref({ ...pause, secs: +e.target.value })} disabled={!pause.auto}>{[2, 3, 4, 5, 6, 8, 10].map(n => <option key={n} value={n}>{n} s</option>)}</select></Field>
             <Tgl on={!pause.auto} set={v => setPausePref({ ...pause, auto: !v })}>{tx('não avançar sozinho')}</Tgl>
-            {t.me != null && <Tgl on={onlyMine} set={setOnlyMine}>{tx('seguir só os meus jogos')}</Tgl>}
           </div></details>
+          <p className="fav-tip muted small">{show === 'favs' && !favs.length ? tx('Ainda sem favoritos: aparecem todos os jogos. Toca num jogador (☆) para o seguires.') : favs.length ? tx('★ fica em baixo nos jogos: {x}', { x: favs.map(nameOf).join(', ') }) : tx('Toca num jogador (☆) para o seguires: fica sempre em baixo nos jogos dele.')}</p>
         </div>
         {t.error && <p className="small bad-t">{tx(t.error)}</p>}
         {err && <p className="small bad-t">{err}</p>}
@@ -1194,7 +1230,7 @@ function Live({ data, tid, onGone, slot, running = [], open, openTable }) {
           {running.some(x => x.id !== tid) && <RunningTours list={running} cur={tid} open={open} />}
         </aside>
       </div>
-    </div>
+    </div></FavCtx.Provider>
   )
 }
 
@@ -1379,7 +1415,7 @@ function SideWhy({ m, P }) {
 // como se joga cada partida (tournament.how): no Forge (bot contra bot), no Forge Play (pessoa contra bot) ou à mesa livre
 const HOW = { forge: ['🤖', tx('Bot contra bot: joga-se no Forge, com as regras todas')], play: ['🎮', tx('Pessoa contra bot: joga-se no Forge Play, com as regras do Forge')], mesa: ['🃏', tx('Pessoas entre si: joga-se numa mesa livre')], pvp: ['⚖', tx('Pessoas entre si na mesa estrita: o Forge faz cumprir as regras, cada um no seu ecrã')] }
 function Match({ m, data, P, live, num, onGame, label, me, casual, odds, bet, fresh }) {
-  const now = live?.ids?.has(m.id), tt = m.b === 'T'  // tt: 2 contra 2 à mesma mesa (p = equipa a, equipa a, equipa b, equipa b)
+  const fav = useContext(FavCtx), now = live?.ids?.has(m.id), tt = m.b === 'T'  // tt: 2 contra 2 à mesma mesa (p = equipa a, equipa a, equipa b, equipa b)
   const slot = k => {
     const i = m.p[k], s = m.src?.[k]
     if (i === -1) return <div className="ts pend" key={`${k}-p`}><span className="tp-thumb" /><span className="muted">{s ? (s[1] === 'w' ? tx('vencedor de #{m}', { m: num[s[0]] }) : tx('vencido de #{m}', { m: num[s[0]] })) : '—'}</span></div>
@@ -1387,8 +1423,8 @@ function Match({ m, data, P, live, num, onGame, label, me, casual, odds, bet, fr
     const won = tt ? (m.win === m.p[0]) === (k < 2) : m.win === i  // 2HG: ganha a equipa
     const res = m.st === 'done' && !m.bye ? (m.win == null ? 'draw' : won ? 'win' : 'lose') : m.bye ? 'win' : ''
     return (
-      <div className={`ts ${res} ${i === me ? 'me' : ''} ${tt && k === 2 ? 'tt-b' : ''}`} key={`${k}-${i}`} title={P[i]?.name}>
-        <Thumb data={data} p={P[i]} /><i className="ts-seed">{i + 1}</i><span className="ts-n">{P[i]?.name}</span>{i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[i]?.format} />}
+      <div className={`ts ${res} ${i === me ? 'me' : ''} ${fav?.has.has(i) ? 'fav' : ''} ${tt && k === 2 ? 'tt-b' : ''}`} key={`${k}-${i}`} title={P[i]?.name} onClick={fav ? () => fav.flip(i) : undefined}>
+        <Thumb data={data} p={P[i]} /><i className="ts-seed">{i + 1}</i><span className="ts-n">{P[i]?.name}</span>{i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[i]?.format} />}<FavStar i={i} name={P[i]?.name} />
         {!m.bye && m.st !== 'wait' && (!tt || k % 2 === 0) && <b className="ts-sc">{m.w[tt ? k >> 1 : k]}</b>}
       </div>
     )
@@ -1468,7 +1504,7 @@ function Standings({ t, data, P, me, casual, rows = t.standings, title = tx('Cla
       <h4>{title}</h4>
       <div className="ts-scroll"><table className="lab-table ts-table"><thead><tr><th className="num">#</th><th>{tx('Deck')}</th>{rei ? <th className="num" title={tx('A série de vitórias mais longa como rei')}>{tx('Série')}</th> : <th className="num">{tx('Pts')}</th>}{pods ? <><th className="num">{tx('1.ºs lugares')}</th><th className="num">{tx('Mesas')}</th></> : <><th className="num">{tx('V-D-E')}</th><th className="num" title={tx('% de vitórias dos adversários')}>OMW%</th><th className="num" title={tx('% de jogos ganhos')}>GW%</th></>}{!pods && <th className="ts-form" title={tx('As últimas 5 partidas')}>{tx('Forma')}</th>}<th className="ts-diff">{tx('Dificuldade')}</th></tr></thead>
         <tbody>{rows.map((s, k) => !vis(s, k) ? null : (
-          <tr key={s.i} className={`${t.champion === s.i || k < cut ? 'champ-row' : ''} ${s.i === me ? 'me-row' : ''}`}><td className="num">{k + 1}</td><td><span className="ts-cell"><Thumb data={data} p={P[s.i]} /><span className="ts-dn">{P[s.i]?.name}{rei && t.hill?.king === s.i && <span title={tx('Rei da colina')}> 👑</span>}</span><span className="ts-tags"><OwnTag p={P[s.i]} />{s.i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[s.i]?.format} />}</span></span></td><td className="num"><b>{rei ? s.best : s.pts}</b></td>
+          <tr key={s.i} className={`${t.champion === s.i || k < cut ? 'champ-row' : ''} ${s.i === me ? 'me-row' : ''}`}><td className="num">{k + 1}</td><td><span className="ts-cell"><Thumb data={data} p={P[s.i]} /><span className="ts-dn">{P[s.i]?.name}{rei && t.hill?.king === s.i && <span title={tx('Rei da colina')}> 👑</span>}<FavStar i={s.i} name={P[s.i]?.name} /></span><span className="ts-tags"><OwnTag p={P[s.i]} />{s.i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[s.i]?.format} />}</span></span></td><td className="num"><b>{rei ? s.best : s.pts}</b></td>
             {pods ? <><td className="num">{s.v}</td><td className="num">{s.v + s.d + s.e}</td></> : <><td className="num">{s.v}-{s.d}-{s.e}{s.bye ? <small className="muted"> {tx('({b} isento)', { b: s.bye })}</small> : null}</td><td className="num">{s.opp.length ? pct(s.omw) : '—'}</td><td className="num">{s.gw + s.gl + (s.gd || 0) ? pct(s.gwp) : '—'}</td></>}
             {!pods && <td className="ts-form"><span className="lv-form">{formOf(s.i).map((c, x) => <i key={x} className={c} title={FL[c]} />)}</span></td>}
             <td className="small muted ts-diff">{DIFF_INFO[P[s.i]?.difficulty]?.label || P[s.i]?.difficulty}</td></tr>
@@ -1480,6 +1516,7 @@ function Standings({ t, data, P, me, casual, rows = t.standings, title = tx('Cla
 
 // as rondas: uma de cada vez, escolhida nos separadores (abre na que está a decorrer); no rei da colina cada «ronda» é uma partida
 function Rounds({ t, data, P, live, num, onGame, me, casual, odds, bet, fresh, ms = t.matches }) {
+  const fav = useContext(FavCtx)
   const rs = [...new Set(ms.map(m => m.r))].sort((a, b) => a - b)
   const rei = t.type === 'rei', R = Math.max(t.rounds || 0, rs.length)
   const cur = ms.filter(m => m.st !== 'done' && !m.bye).sort((a, b) => a.r - b.r)[0]?.r ?? rs.at(-1)
@@ -1495,7 +1532,7 @@ function Rounds({ t, data, P, live, num, onGame, me, casual, odds, bet, fresh, m
       <PagedMs key={r} list={list} me={me} live={live}>{m => m.b === 'P' ? (
         <div key={m.id} className={`tm pod ${m.st} ${live?.ids?.has(m.id) ? 'now' : ''} ${m.p.includes(me) ? 'mine' : ''} ${fresh?.has(m.id) ? 'fresh' : ''}`} data-mid={m.id}>
           <div className="tm-h"><span>{tx('Mesa {m}', { m: m.id.split('-')[1] })}</span>{live?.ids?.has(m.id) && <span className="livepill">{tx('● a jogar')}</span>}</div>
-          {(m.pl || m.p).map((i, k) => <div key={i} className={`ts ${m.pl ? (k === 0 ? 'win' : '') : ''} ${i === me ? 'me' : ''}`}><Thumb data={data} p={P[i]} /><i className="ts-seed">{m.pl ? tx('{p}.º', { p: k + 1 }) : i + 1}</i><span className="ts-n">{P[i]?.name}</span>{i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[i]?.format} />}{m.st === 'done' && <b className="ts-sc">{m.pl ? `+${k === 0 ? 3 : m.pl.length - 1 - k}` : '+1'}</b>}</div>)}
+          {(m.pl || m.p).map((i, k) => <div key={i} className={`ts ${m.pl ? (k === 0 ? 'win' : '') : ''} ${i === me ? 'me' : ''} ${fav?.has.has(i) ? 'fav' : ''}`} onClick={fav ? () => fav.flip(i) : undefined}><Thumb data={data} p={P[i]} /><i className="ts-seed">{m.pl ? tx('{p}.º', { p: k + 1 }) : i + 1}</i><span className="ts-n">{P[i]?.name}</span>{i === me && <i className="me-tag">{tx('eu')}</i>}{casual && <Fmt f={P[i]?.format} />}<FavStar i={i} name={P[i]?.name} />{m.st === 'done' && <b className="ts-sc">{m.pl ? `+${k === 0 ? 3 : m.pl.length - 1 - k}` : '+1'}</b>}</div>)}
           {odds?.[m.id] && bet && <BetPop m={m} odds={odds[m.id]} P={P} bet={bet} />}
           {m.g.length > 0 && <div className="tm-g"><GameChips m={m} onGame={onGame} P={P} /></div>}
         </div>
@@ -1681,7 +1718,7 @@ function Registry({ data, list, open, reload }) {
   const del = async x => { if (!(await ask('torneio', { title: tx('Apagar o torneio «{t}» e todos os jogos dele?', { t: x.name }), ok: tx('Apagar') }))) return; await j(`/api/tournaments/${x.id}`, { method: 'DELETE' }); reload() }
   // filtros e ordem (guardados neste browser), a procura e a página
   const [f, setFS] = useState(() => { try { return { ...REG0, ...JSON.parse(ls(REG_K) || '{}') } } catch { return REG0 } })
-  const [page, setPage] = useState(0), [q, setQ] = useState('')
+  const [page, setPage] = useState(0), [q, setQ] = useState(''), [fOpen, setFOpen] = useState(() => innerWidth > 700)  // telemóvel: os filtros a pedido, os torneios à vista
   const [vista, setVistaS] = useState(() => (ls('grimorio.registo.vista') === 'lista' ? 'lista' : 'grelha'))  // cartões ou lista (como antes)
   const setVista = v => { setVistaS(v); ls('grimorio.registo.vista', v) }
   const setF = (k, v) => { setFS(o => { const x = { ...o, [k]: v }; ls(REG_K, JSON.stringify(x)); return x }); setPage(0) }
@@ -1718,6 +1755,8 @@ function Registry({ data, list, open, reload }) {
               <button key={k} type="button" className={vista === k ? 'on' : ''} aria-pressed={vista === k} title={l} aria-label={l} onClick={() => setVista(k)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">{ico}</svg></button>))}</span>
             <input type="search" className="rg-q" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder={tx('Procurar torneio ou deck do pódio…')} aria-label={tx('Procurar torneio ou deck do pódio…')} />
+            <button type="button" className="rg-fbtn" aria-expanded={fOpen} onClick={() => setFOpen(!fOpen)}>{tx('Filtros')}{[f.st, f.type, f.fmt, f.cas, f.mine, f.per].filter(Boolean).length > 0 && <b>{[f.st, f.type, f.fmt, f.cas, f.mine, f.per].filter(Boolean).length}</b>} {fOpen ? '▴' : '▾'}</button>
+            {fOpen && <>
             <select value={f.st} onChange={e => setF('st', e.target.value)} aria-label={tx('Estado')}><option value="">{tx('Todos os estados')}</option>
               {['running', 'paused', 'done', 'cancelled'].map(k => <option key={k} value={k}>{k === 'paused' ? tx('em pausa ou parado') : STATUS[k]}</option>)}</select>
             <select value={f.type} onChange={e => setF('type', e.target.value)} aria-label={tx('Tipo de torneio')}><option value="">{tx('Todos os tipos de torneio')}</option>
@@ -1728,6 +1767,7 @@ function Registry({ data, list, open, reload }) {
             <select value={f.cas} onChange={e => setF('cas', e.target.value)} aria-label={tx('Casual')}><option value="">{tx('Casuais e não casuais')}</option><option value="sim">{tx('Só casuais')}</option><option value="nao">{tx('Sem os casuais')}</option></select>
             <select value={f.sort} onChange={e => setF('sort', e.target.value)} aria-label={tx('Ordenar')}>{Object.entries(REG_SORT).map(([k, [l]]) => <option key={k} value={k}>{tx('Ordenar: {o}', { o: l })}</option>)}</select>
             <Tgl on={f.mine} set={v => setF('mine', v)}>{tx('só com decks meus')}</Tgl>
+            </>}
             {any && <button className="link small" onClick={clear}>{tx('limpar filtros')}</button>}
           </div>
           {!rows.length && <p className="muted small">{tx('Nenhum torneio com estes filtros.')}</p>}

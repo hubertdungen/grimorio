@@ -111,6 +111,7 @@ export default function LabView({ data, deck, fmt, act, ctx, playFrom }) {
       serie: rs.slice(0, ri + 1).filter(x => x.opp === r.opp).length, series: rs.filter(x => x.opp === r.opp).length }))))
   }
   const delSaved = async id => { if (!(await ask('teste', { title: tx('Apagar este teste guardado?'), ok: tx('Apagar') }))) return; await fetch(`/api/sim/runs/${id}`, { method: 'DELETE' }); loadSaved(); act.refreshTests?.() }
+  const [vSeat, setVSeat] = useState('a')  // quem fica em baixo a ver (fica de um jogo para o outro)
   const [cur, setCur] = useRun('cur')
   const [showLive, setShowLive] = useState(true)
   // pausa entre jogos (preferência deste browser)
@@ -257,7 +258,7 @@ export default function LabView({ data, deck, fmt, act, ctx, playFrom }) {
             <label className="chk small"><input type="checkbox" checked={!pause.auto} onChange={e => setPausePref({ ...pause, auto: !e.target.checked })} /> {tx('não avançar sozinho')}</label>
             <button className="link small" onClick={() => setShowLive(false)}>{tx('esconder')}</button>
           </div>
-          <Replay key={ci} data={data} game={shown} formats={fmtsOf(shown)} score={shown.inProgress ? null : scoreOf(played, ci)} deckName={runDeck || deck.name} live={!!busy} speed0={pause.speed} onSpeed={v => setPausePref({ ...pause, speed: v })} hands={pause.hands || 'ambas'} onHands={h => setPausePref({ ...pause, hands: h })} onPlayFrom={playFrom && !shown.inProgress && !shown.opps && ((st, g) => playFrom(toForgeState(st, g.decks || { a: deck }, { control: 'a', format: fmt.key })))}
+          <Replay key={ci} data={data} game={shown} seat={vSeat} onSeat={setVSeat} formats={fmtsOf(shown)} score={shown.inProgress ? null : scoreOf(played, ci)} deckName={runDeck || deck.name} live={!!busy} speed0={pause.speed} onSpeed={v => setPausePref({ ...pause, speed: v })} hands={pause.hands || 'ambas'} onHands={h => setPausePref({ ...pause, hands: h })} onPlayFrom={playFrom && !shown.inProgress && !shown.opps && ((st, g) => playFrom(toForgeState(st, g.decks || { a: deck }, { control: 'a', format: fmt.key })))}
             next={{ has: ci < list.length - 1, go: () => setCur(c => Math.min(c + 1, list.length - 1)), secs: pause.secs, auto: pause.auto }} />
           <p className="muted small">{tx('O tabuleiro segue o jogo que está a decorrer à medida que o Forge o joga; os jogos que já acabaram ficam aqui para rever.')}</p>
         </section>

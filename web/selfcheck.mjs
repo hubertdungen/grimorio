@@ -406,6 +406,20 @@ console.log('selfcheck universo ok')
 // swapSide: o deck de quem vê passa para o lugar 'a' (repetições de torneio)
 { const { swapSide } = await import('./src/game.js'); const r = swapSide({ winner: 'b', events: [{ p: 'b', card: 'a', txt: 'b' }] }, 'b'); assert.equal(r.winner, 'a'); assert.equal(r.events[0].p, 'a'); assert.equal(r.events[0].card, 'a'); assert.equal(r.events[0].txt, 'b'); console.log('selfcheck lados ok') }
 
+{ const { nextGame, pickSeat, seatView } = await import('./src/game.js')  // ver bots: quem fica em baixo e quem se segue
+  assert.equal(pickSeat([7, 3], { order: [3, 7] }), 3); assert.equal(pickSeat([3, 7], { order: [3, 7] }), 3)  // o Forge troca os lugares, a vista não
+  assert.equal(pickSeat([7, 3], { last: 7, order: [3, 7] }), 7); assert.equal(pickSeat([7, 3], { favs: [3], last: 7 }), 3)
+  assert.equal(pickSeat([7, 3], { me: 7, favs: [3] }), 7); assert.equal(pickSeat([7, 3], { pin: 3, me: 7 }), 3); assert.equal(pickSeat([0, 1], {}), 0)
+  const A = { id: 'A', p: [0, 1], st: 'done', win: 1 }, B = { id: 'B', p: [2, 3], st: 'done', win: 2 }, F = { id: 'F', p: [1, 2], st: 'done', win: 2 }
+  const fl = [{ id: 1, m: A }, { id: 2, m: B }, { id: 3, m: A }, { id: 4, m: F }], id = r => r?.x.id ?? null
+  assert.equal(id(nextGame(fl, 0, 'jogador', { pl: 0 })), 3)  // o jogo seguinte dele, sem passar pela mesa B
+  assert.equal(id(nextGame(fl, 2, 'jogador', { pl: 0 })), 4)  // eliminado: segue quem o venceu
+  assert.equal(nextGame(fl, 2, 'jogador', { pl: 0 }).pl, 1)
+  assert.equal(id(nextGame(fl, 3, 'jogador', { pl: 0 })), null)
+  assert.equal(id(nextGame(fl.slice(0, 2), 0, 'jogador', { pl: 0 })), null)  // ainda sem jogo novo: espera, não salta de mesa
+  assert.equal(id(nextGame(fl.slice(0, 2), 0, 'jogador', { pl: 0, favs: [3] })), 2)  // outro ★ já tem jogo
+  const v = seatView({ deckName: 'A', pov: 'b', bets: { b: 1 }, game: { winner: 'b', opp: 'B', opps: { b: 'B', c: 'C' }, events: [{ p: 'c', card: 'x' }, { p: 'a', target: 'b' }] } }, 'b')
+  assert.deepEqual([v.deckName, v.game.opp, v.game.opps, v.pov, v.bets, v.game.winner, v.game.events[1]], ['B', 'A', { b: 'A', c: 'C' }, 'a', { a: 1 }, 'a', { p: 'b', target: 'a' }]) }
 { const { nextGame } = await import('./src/game.js')
   // mesas A e B a jogar em paralelo: jogos 1(A) 2(B) 3(B) 4(A) 5(B)
   const A = { id: 'A' }, B = { id: 'B' }, fl = [[1, A], [2, B], [3, B], [4, A], [5, B]].map(([id, m]) => ({ id, m }))

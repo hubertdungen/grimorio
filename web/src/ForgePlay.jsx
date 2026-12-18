@@ -58,11 +58,19 @@ function promptText(msg, st, me, short, rq, phy) {  // short: a barra da mesa co
   const m = String(msg || '')
   if (!m) return ''
   if (/^Priority:/.test(m)) {
-    if (st?.stack?.length) return tx('Há {n} na pilha: responde com um instantâneo ou OK para deixar resolver.', { n: st.stack.length })
+    const top = st?.stack?.[0]
+    if (top) {
+      const c = top.name || tx('habilidade'), w = top.ability ? (isTrigger(top.text) ? tx('Gatilho de {c}', { c }) : tx('Habilidade de {c}', { c })) : c
+      const n = [...(me?.hand || []), ...(me?.battlefield || [])].filter(x => x.play).length
+      return `${tx('Vai resolver: {c}.', { c: w })} ${short ? (n ? tx('Respondes?') : '') : n ? tx('Podes responder antes (as cartas acesas) ou deixar resolver.') : tx('Não tens nada com que responder agora.')}`.trim()
+    }
     const mine = st?.active === me?.id, main = st?.phase === 'MAIN1' || st?.phase === 'MAIN2'
     return mine && main ? (short ? tx('O teu turno: joga uma carta ou OK.') : isTouch() ? tx('O teu turno: toca numa carta para a jogar (ou arrasta-a para a mesa), ou OK para avançar.') : tx('O teu turno: arrasta um terreno ou uma carta para a mesa (ou duplo clique), ou OK para avançar.')) : tx('Tens prioridade: OK para passar.')
   }
-  if (/^Waiting for/.test(m)) return tx('O adversário está a pensar…')
+  if (/^Waiting for/.test(m)) {
+    const ot = (st?.players || []).filter(p => !p.me), p = ot.length === 1 ? ot[0] : ot.find(p => p.name && m.includes(p.name))
+    return p?.name ? tx('{p} está a pensar…', { p: p.name }) : tx('À espera dos outros jogadores…')
+  }
   const sv = m.match(/Put (.+?) on the top of library or graveyard/i), sc = m.match(/Put (.+?) on (?:the )?top or bottom of (?:your )?library/i)
   if (sv) return tx('Vigiar: {c} fica no topo da biblioteca ou vai para o cemitério?', { c: sv[1] })
   if (sc) return tx('Vidência: {c} fica no topo ou vai para o fundo da biblioteca?', { c: sc[1] })
@@ -241,7 +249,7 @@ function GridAsk({ a, data, answer, zoom }) {
     setPick(p => { const free = ks.find(k => !p.includes(k)); return free != null && p.length < max ? [...p, free] : p.filter(k => !ks.includes(k)) })
   }
   return (
-    <div className="fp-ask fp-grid-ask"><p>{a.msg} {!one && <span className="muted small">{tx('escolhe {a} a {b}', { a: min, b: max })}</span>}</p>
+    <div className="fp-ask fp-grid-ask"><p>{askPt(a.msg) || a.msg} {!one && <span className="muted small">{tx('escolhe {a} a {b}', { a: min, b: max })}</span>}</p>
       <input type="search" autoFocus placeholder={tx('Filtrar por nome ou tipo…')} value={q} onChange={e => setQ(e.target.value)} />
       <div className="fp-grid">{shown.map(([o, ks], i) => { const got = ks.filter(k => pick.includes(k)).length; return (
         <div key={ks[0]} className={`fp-opt deal ${got ? 'on' : ''}`} style={{ '--i': Math.min(i, 30) }} onMouseEnter={() => zoom?.({ name: o.label })}>
@@ -525,14 +533,15 @@ function Ask({ a, st, data, answer, zoom, payCancel, undo, rv: rvLog, src, guard
   const xi = xCostOf(a, st, data)
   // cartas de mais de um jogador entre as escolhas: cada uma diz de quem é («tua» / «do adversário»)
   const whose = id => (st?.players || []).find(p => ['battlefield', 'hand', 'graveyard', 'exile'].some(z => (p[z] || []).some(c => c.id === id)))
+  const ofWho = id => { const p = whose(id); return p?.me ? tx('tua') : p && st.players.length > 2 ? tx('de {p}', { p: p.name }) : tx('do adversário') }  // 3+ jogadores: o nome («do adversário» não dizia de qual)
   const mixed = new Set((a.options || []).filter(o => o.card != null && !o.stack).map(o => whose(o.card)?.id)).size > 1
   return (
-    <div className="fp-ask"><p>{a.ability ? tx('Como queres usar {c}?', { c: a.msg }) : src?.line || askPt(a.msg) || (/^Select target /.test(a.msg || '') ? `${tx('Escolhe o alvo')}: ${a.msg.slice(14)}` : a.msg)} {!one && <span className="muted small">{tx('escolhe {a} a {b}', { a: min, b: max })}</span>}</p>
+    <div className="fp-ask"><p>{a.ability ? tx('Como queres usar {c}?', { c: a.msg }) : src?.line || askPt(a.msg) || a.msg} {!one && <span className="muted small">{min === max ? tx('{k} de {n} escolhidas', { k: pick.length, n: max }) : tx('{k} escolhidas (de {a} a {b})', { k: pick.length, a: min, b: max })}</span>}</p>
       {head && <div className="fp-opts fp-reveal-c"><FCard c={head} data={data} big /></div>}
       {!head && !a.ability && <ForWhat rq={src} data={data} />}
       {rv && <RevealCards rv={{ ...rv, cards: rvCards, choose: toggle }} data={data} zoom={zoom} on={optOf} pick={pick} />}
       {!inRv && <div className="fp-opts">{(a.options || []).map((o, k) => { const c = cardOf(o); return c
-        ? <div key={k} className={`fp-opt ${pick.includes(k) ? 'on' : ''}`}><FCard c={c} data={data} big onClick={() => toggle(k)} onZoom={zoom} tag={mixed ? (whose(o.card)?.me ? tx('tua') : tx('do adversário')) : undefined} cls={mixed ? (whose(o.card)?.me ? 'own-me' : 'own-op') : ''} />{o.stack && <small className="fp-stk-lbl"><Syms text={o.label} /></small>}</div>
+        ? <div key={k} className={`fp-opt ${pick.includes(k) ? 'on' : ''}`}><FCard c={c} data={data} big onClick={() => toggle(k)} onZoom={zoom} tag={mixed ? ofWho(o.card) : undefined} cls={mixed ? (whose(o.card)?.me ? 'own-me' : 'own-op') : ''} />{o.stack && <small className="fp-stk-lbl"><Syms text={o.label} /></small>}</div>
         : xi && /^\d+$/.test(o.label) ? (t => <button key={k} className={`fp-optl ${pick.includes(k) ? 'on' : ''} ${t > xi.avail ? 'short' : ''}`} title={t > xi.avail ? tx('Não chega: tens {m} de mana por usar.', { m: xi.avail }) : ''} onClick={() => toggle(k)}>
           X = {o.label} · <b>{tx('custa {m}', { m: t })}</b></button>)(xi.base + xi.n * +o.label)
         : <button key={k} className={`fp-optl ${pick.includes(k) ? 'on' : ''}`} onClick={() => toggle(k)}><Syms text={a.ability ? abilityLabel(o.label, a.msg) : `${optSym(o.label) ? `{${optSym(o.label)}} ` : ''}${optPt(o.label)}`} /></button> })}</div>}
@@ -668,7 +677,9 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const goneRq = sm.gone && { src: { id: sm.gone.card, name: sm.gone.name, text: sm.gone.text }, text: abilityText({ id: sm.gone.card, name: sm.gone.name, text: sm.gone.text }, oracle), kind: 'info', res: true, line: '', harm: 0 }
   const OWN_PROMPT = /^(Priority:|Waiting for)|keep your hand|coin toss|Declare (attackers|blockers)|Select creatures to (attack|block)/i
   const rq0 = reqOf(pr, oracle, sm.mem), rq = rq0 || (pr?.msg && !OWN_PROMPT.test(pr.msg) && !/Pay Mana Cost/i.test(pr.msg) ? goneRq : null)
-  const askRq = ask && !ask.ability ? reqOf(ask, oracle, sm.mem) || goneRq : null
+  // «Choose two for Cryptic Command»: o pedido diz de que carta é; o que acabou de resolver (goneRq) só vale se for a mesma
+  const forC = fClean(/^Choose .+ for (.+?)\.?$/i.exec(String(ask?.msg || ''))?.[1]), forOther = forC && lookup(data, forC) && goneRq?.src?.name !== forC
+  const askRq = ask && !ask.ability ? reqOf(ask, oracle, sm.mem) || (forOther ? { src: { name: forC }, text: '', kind: 'info', line: '', harm: 0 } : goneRq) : null
   const hoverId = useRef(null), [flipped, setFlipped] = useState(() => new Set()), [lift, setLift] = useState(null)  // carta debaixo do rato; viradas; levantada na mão
   // a carta levantada cresce (1,4×) a partir do sítio dela: a da ponta saía do ecrã no telemóvel — puxa-se para dentro
   useLayoutEffect(() => {
@@ -1339,6 +1350,9 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     kind: !x.ability ? 'cast' : isTrigger(x.text) ? 'trigger' : 'activate',
     // alvos: as linhas da pilha (StackLinks) e o «→ alvo» da legenda
     tc: (x.tc || []).map(String), tp: (x.tp || []).map(sideOfP), tcz: (x.tc || []).map(zoneOfCard),
+    tn: [...(x.tp || []).map(id => ({ n: players.find(p => p.id === id)?.name, p: sideOfP(id), pl: true })), ...(x.tc || []).map(id => {
+      const f = byId.get(id), y = !f && (st.stack || []).find(y => y.card === id), ow = f && players.find(p => ['battlefield', 'graveyard', 'exile', 'hand'].some(z => (p[z] || []).some(c => c.id === id)))
+      return { n: f?.name || y?.name, p: ow ? keyOf(ow) : y ? sideOfP(y.by) : undefined, stk: !!y } })].filter(t => t.n),
     target: x.tp?.length ? sideOfP(x.tp[0]) : x.tc?.length ? byId.get(x.tc[0])?.name : undefined }))
   // o pedido atual é de um item da pilha (cur) ou de algo que está a entrar nela / a resolver fora dela (pend)
   const stkReq = (q => {
@@ -1367,7 +1381,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       const c = byId.get(x.id), nm = c && !c.hidden ? c.name : x.name, host = c?.attachedTo != null && byId.get(c.attachedTo)
       const own = players.find(p => ['battlefield', 'hand', 'graveyard', 'exile'].some(z => (p[z] || []).some(y => y.id === x.id)))  // de quem é: «tua» / «dele»
       return <div key={x.id} role="button" tabIndex={0} className={`fp-selb ${c?.picked ? 'picked' : ''}`} data-zid={x.id} onClick={() => pickCard(x.id)} onKeyDown={e => { if (e.key === 'Enter') pickCard(x.id) }}>
-        <FCard c={{ id: x.id, name: nm || '', hidden: !nm, sel: true, picked: !!c?.picked }} data={data} /><span><b>{nm || tx('Carta escondida')}</b>{(host || own) && <em>{[own && (own === me ? tx('tua') : tx('dele')), host && tx('presa a {c}', { c: host.name })].filter(Boolean).join(' · ')}</em>}</span></div> })}</div></div>
+        <FCard c={{ id: x.id, name: nm || '', hidden: !nm, sel: true, picked: !!c?.picked }} data={data} /><span><b>{nm || tx('Carta escondida')}</b>{(host || own) && <em>{[own && (own === me ? tx('tua') : tx('de {p}', { p: own.name })), host && tx('presa a {c}', { c: host.name })].filter(Boolean).join(' · ')}</em>}</span></div> })}</div></div>
   // a escolher alvos (Path to Exile em resposta a um Counterspell…): a pilha em cima da mesa fica transparente e deixa passar os
   // cliques e o arrastar para as cartas por baixo, que ficam assinaladas
   const payingMana = /Pay Mana Cost|Pay mana cost/i.test(pr?.msg || '')
@@ -1540,6 +1554,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     hand={<div className="fp-hand">{me.top?.play && <FCard key={`t${me.top.id}`} c={me.top} h={me.top.id} from="library" data={data} big cls={`play libtop-h ${lift === me.top.id ? 'lift' : ''}`} tag={`▲ ${tx('topo da biblioteca')}`} />}{handIn(me.hand || []).map(c => <FCard key={c.id} c={c} h={c.id} data={data} big flip={flipped.has(c.id)} cls={`${c.play ? 'play' : ''} ${lift === c.id ? 'lift' : ''}`} />)}</div>} />
   const teamOrb = drawers && mates.length > 0 && P.teamOrb  // Two-Headed Giant nas gavetas: a esfera da equipa a meio da mesa, no lugar das duas pequenas
   const chip = (p, on, pick, mine) => <DrawerChip key={p.id} name={p.name} av={avOf(keyOf(p))} life={p.life} poison={p.counters?.POISON} cmd={Math.max(0, ...Object.values(p.cdmg || {}))} hand={p.hand?.length || 0} perms={p.battlefield?.length || 0} out={p.life <= 0 || p.out || p.lost} on={on} turn={st.active === p.id} atk={!mine && atkBy.has(p.id)} attn={selOf(p)} onClick={pick} mine={mine} />
+  const btnL = b => (b.label === 'OK' && /^Priority:/.test(pr?.msg || '') && st.stack?.length ? tx('Deixar resolver') : BTN[b.label] || b.label)  // com a pilha cheia «OK» não dizia o que fazia
   const drawerTop = drawers && <div className="fp-drawer top" role="group" aria-label={tx('Adversários')}>
     {tops.map((p, j) => chip(p, p === focusP, () => { setDFocus(j); if (declaring && !p.lost) send({ c: 'player', i: players.indexOf(p) }) }))}
     {wideNow && <button type="button" className="fs-mini fp-dall" onClick={() => setAllView(true)} title={tx('Ver todos os jogadores ao mesmo tempo')} aria-label={tx('Ver todos os jogadores ao mesmo tempo')}>⊞</button>}</div>
@@ -1551,12 +1566,12 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
       {drawerTop}
       <div className="fp-stagebox" ref={stageWrap} style={{ height: compact ? undefined : stage.h }}>
       <FsBtn className="on-table" />
-      {multiT && !drawers && <button type="button" className="fs-mini fp-dback" onClick={() => setAllView(false)} title={tx('Gavetas: tu e um adversário de cada vez')} aria-label={tx('Gavetas: tu e um adversário de cada vez')}>⊟</button>}
+      {multiT && !drawers && <button type="button" className="fs-mini fp-dback" onClick={() => setAllView(false)} title={tx('Gavetas: um adversário de cada vez')} aria-label={tx('Gavetas: um adversário de cada vez')}>⊟</button>}
       <div className={`fp-stage ${stage.shape} ${stage.short ? 'short' : ''} ${P.persp ? 'persp' : ''} ${P.oppFace === 'far' ? 'opp-far' : ''}`} data-sc={stage.sc} style={{ width: stage.W || STAGE[stage.shape][0], height: stage.H || STAGE[stage.shape][1], transform: `translateX(${stage.left}px) scale(${stage.sc})`, '--tilt': `${P.tilt}deg`, '--tf': P.tilt / 45 }}>
         {ended && !s.draw && !s.crash && !s.lost && s.winner && (ranks => ranks && <PlaceStones places={ranks} />)(placesOf({ winner: keyOf(players.find(p => p.name === s.winner) || me), places: s.places }, players.map(keyOf)))}
       <div className={`fp-table board table ${aiming ? 'fp-aiming' : ''} ${blocking ? 'fp-blocking' : ''} ${P.cardPx ? 'px' : ''} ${st.combat?.length || /COMBAT_DECLARE_BLOCKERS/.test(st.phase || '') ? 'combat-on' : ''} ${declaring ? 'fp-declaring' : ''}`} style={cardVars(P.cardPx) || undefined} ref={fitTable} onClick={onClick} onDoubleClick={onDouble} onMouseMove={tilt} onPointerDown={down}>
         {flipped.size > 0 && <style>{[...flipped].map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f`).join(',')}{'{ transform: rotate(180deg); }'}</style>}
-        {sel.size > 0 && !blocking && !declaring && <style>{`.fp-table .bside.bottom .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('tua'))}; } .fp-table .bside.top .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('dele'))}; }`}</style>}
+        {sel.size > 0 && !blocking && !declaring && <style>{`.fp-table .bside.bottom .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('tua'))}; } .fp-table .bside.top .pc.hlsel > .pc-ov::after { content: ${JSON.stringify(tx('do adversário'))}; }`}</style>}
         {picked.length > 0 && <style>{picked.map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f, .fp-table .pc-attc[data-z="k:${k}"]`).join(',')}{'{ box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold) !important; animation: none !important; translate: 0 -8px; }'}</style>}
         {drawers ? focusP && oppSide(focusP) : tops.length > 1 ? <div className="opps" style={{ '--np': tops.length }}>{tops.map(p => oppSide(p, true))}</div> : tops[0] && oppSide(tops[0])}
         <div className="fp-mid">
@@ -1564,7 +1579,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
           {st.day && <DayNight v={st.day} />}
           <span className="fp-phases">{PHASES.map(([k, l, ps]) => <i key={k} className={ps.includes(st.phase) ? (/^COMBAT/.test(st.phase || '') ? 'on combat' : 'on') : ''}>{l}</i>)}</span>
           {declaring && <span className="fp-declare" role="status">⚔ {tx('Declara os atacantes: toca nas criaturas que atacam e depois OK')}</span>}
-          <StackFx s={bs} rev={fxs.rev} ri={fxs.ri} data={data} arts={artsCtx.arts} who={Object.fromEntries([['a', me?.name], ...others.map(p => [keyOf(p), p.name])])} speed={1} {...stkReq} />
+          <StackFx s={bs} rev={fxs.rev} ri={fxs.ri} data={data} arts={artsCtx.arts} who={Object.fromEntries([['a', me?.name], ...others.map(p => [keyOf(p), p.name])])} speed={1} me {...stkReq} />
           {teamOrb && <TeamOrb ks={['a', ...mates.map(keyOf)]} names={[me?.name, ...mates.map(p => p.name)]} s={bs} data={data} fx={fx} start={30} giant />}
         </div>
         {me && (drawers ? (showMate ? mateSide(mates[0]) : mySide) : mates.length ? <div className="mine withmate">{mySide}{mates.map(p => mateSide(p, true))}</div> : mySide)}
@@ -1586,7 +1601,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
         {promptOpen && <ForWhat rq={rq} data={data} />}
         {startChoices}{unstick}{selPick}{phyPick}
         {mana.length > 0 && <span className="fp-pool">{mana.map(([k, n]) => <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} />)}</span>}
-        <span className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{BTN[b.label] || b.label}</button>)}</span>
+        <span className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{btnL(b)}</button>)}</span>
         {clockUi}
         <FsBtn />
       </div>}
@@ -1603,7 +1618,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
           {unstick}
           {selPick}
           {phyPick}
-          <div className="row-btns">{!startingPick && btns.map((b, k) => { const mass = MASS_BTN.test(b.label); return <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)} title={isTouch() || mass ? undefined : k === 0 ? 'Enter' : b.label === 'End Turn' ? 'Shift+Enter' : 'Esc'}>{BTN[b.label] || b.label}{!mass && <> <kbd>{k === 0 ? '⏎' : b.label === 'End Turn' ? '⇧⏎' : 'Esc'}</kbd></>}</button> })}</div>
+          <div className="row-btns">{!startingPick && btns.map((b, k) => { const mass = MASS_BTN.test(b.label); return <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)} title={isTouch() || mass ? undefined : k === 0 ? 'Enter' : b.label === 'End Turn' ? 'Shift+Enter' : 'Esc'}>{btnL(b)}{!mass && <> <kbd>{k === 0 ? '⏎' : b.label === 'End Turn' ? '⇧⏎' : 'Esc'}</kbd></>}</button> })}</div>
           {mana.length > 0 && <span className="fp-pool" title={tx('Reserva de mana: clica para a usar')}>{mana.map(([k, n]) => (
             <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} title={tx('Usar esta mana')} />))}</span>}
           {startRoll && (st?.turn || 0) <= 1 && <details className="fp-start-roll" open><summary>{tx('Dados de abertura (d20)')}</summary>
@@ -1658,7 +1673,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
         <p>{btns.some(b => b.label === 'Graveyard') ? tx('Vigiar: {c} fica no topo da biblioteca ou vai para o cemitério?', { c: reveal.cardName })
           : btns.some(b => b.label === 'Bottom') ? tx('Vidência: {c} fica no topo ou vai para o fundo da biblioteca?', { c: reveal.cardName }) : <Syms text={reveal.msg} />}</p>
         <div className="fp-opts fp-reveal-c"><FCard c={{ id: reveal.card, name: reveal.cardName }} data={data} big /></div>
-        <div className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{BTN[b.label] || b.label} <kbd>{k ? 'Esc' : '⏎'}</kbd></button>)}</div>
+        <div className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{btnL(b)} <kbd>{k ? 'Esc' : '⏎'}</kbd></button>)}</div>
       </div></div>}
       {zone && <div className="fp-modal zone" onClick={() => setZone(null)}><div className="fp-ask" onClick={e => e.stopPropagation()} onPointerDown={e => { swipe.current = e.clientY }} onPointerUp={e => { if (e.pointerType !== 'mouse' && e.clientY - swipe.current > 90) setZone(null) }}>
         <p><b>{zone.k === 'graveyard' ? tx('Cemitério de {n}', { n: zone.p.name }) : tx('Exílio de {n}', { n: zone.p.name })}</b> <button className="link small" onClick={() => setZone(null)}>{tx('fechar')}</button></p>

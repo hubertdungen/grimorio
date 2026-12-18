@@ -1571,7 +1571,7 @@ img.card-full { transform: scale(1.4); }  /* capa com a carta inteira: só a ilu
 .deck-tab .deck-mobile .row .row-chk { grid-column: 1; grid-row: 1; align-self: start; justify-self: start; margin: 2px; z-index: 1; }
 @media (max-width: 760px) { .abatch { padding: 14px; } .ab-it { grid-template-columns: 64px minmax(0, 1fr); } .ab-orig { width: 64px; } .ab-res { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ab-go { top: -14px; } }
 @media (max-width: 760px) { .alter { grid-template-columns: minmax(0, 1fr); padding: 14px; } .alter-card img { max-width: 200px; margin: 0 auto; } .alter-res { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* torneio a ver um jogo: «← Voltar» fica ao lado das abas Criar/Ao vivo/Registo (poupa uma linha) */
+/* torneio: por baixo das abas, o caminho — o botão diz para onde se volta */
 .tour-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .tour-slot:empty { display: none; }
 @media (min-width: 600px) {
   .board .rp-bar { flex-wrap: nowrap; }
@@ -4729,9 +4729,14 @@ select.demote:hover { border-color: var(--gold); }
 
 /* torneio: «← Voltar ao torneio» ao lado das abas, com a mesma altura e letra delas */
 .tour-top { align-items: stretch; }
-.tour-slot { display: flex; }
-.tour-slot > button { height: 100%; padding: 0 14px; font-size: 13px; border-radius: 12px; background: var(--bg2); border-color: var(--line); color: var(--muted); }
-.tour-slot > button:hover { color: var(--text); border-color: #ffffff3a; }
+.crumbs { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; min-width: 0; }
+.crumb-up { min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 12px; background: var(--bg2); border-color: var(--line); max-width: min(60vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb-up:hover { border-color: #ffffff3a; }
+.crumb-here { font-size: 13px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .crumb-here::before { content: '›'; margin-right: 8px; opacity: .6; }
+.crumbs > button:not(.crumb-up) { font-size: 13px; min-height: 36px; margin-left: auto; }
+/* réplicas: o lado de cima em perspetiva, como no Forge Play (a beira de baixo fica no sítio) */
+.board.rpersp .table > .bside.top, .board.rpersp .table > .opps { transform: perspective(900px) rotateX(26deg); transform-origin: 50% 100%; margin-top: -32px; }
+.rp-turn, .rp-persp { font-size: 16px; } .rp-persp[aria-pressed=true] { border-color: var(--gold2); color: var(--gold2); } .rp-seat { max-width: min(100%, 190px); }
 /* 🎨 Artes do tema (ThemeArt.jsx) */
 .modal.tart { width: min(520px, 100%); padding: 18px 20px; display: grid; gap: 10px; align-content: start; } .modal.tart h3, .modal.tart p { margin: 0; }
 .tart-q { width: 100%; }

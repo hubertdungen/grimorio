@@ -39,6 +39,26 @@ export function effectOf(text) {
   return null
 }
 
+// o que acontece ao alvo de algo que está na pilha, numa frase curta, ou null quando o texto não o diz sem rodeios: dois alvos
+// com destinos diferentes, um «if/may/instead» pelo meio… (mais vale não dizer do que dizer mal). pl = o alvo é um jogador
+const PFX = [
+  [/\bloses? (\d+|X) life/i, m => tx('perde {n} de vida', { n: m[1] })], [/\bgains? (\d+|X) life/i, m => tx('ganha {n} de vida', { n: m[1] })],
+  [/\bdiscards? (?:a card|(\w+) cards?)/i, m => (m[1] ? tx('descarta cartas ({n})', { n: m[1] }) : tx('descarta uma carta'))], [/\bmills? (?:a card|(\w+) cards?)/i, m => tx('mói cartas ({n})', { n: m[1] || 1 })],
+  [/\bdraws? (?:a card|(\w+) cards?)/i, m => (m[1] ? tx('compra cartas ({n})', { n: m[1] }) : tx('compra uma carta'))], [/\bsacrifices?\b/i, () => tx('sacrifica')],
+]
+export function outcomeOf(text, pl) {
+  const t = fClean(text).replace(/\([^)]*\)/g, ''), ss = t.split(/(?<=\.)\s+/).filter(x => /\btargets?\b/i.test(x))
+  if (ss.length !== 1 || (ss[0].match(/\btargets?\b/gi) || []).length !== 1 || /\b(if|may|instead|choose|or more)\b/i.test(ss[0])) return null
+  const un = /\bunless\b/i.test(ss[0]), q = ss[0].split(/\bunless\b/i)[0], end = v => (un ? `${v} ${tx('(a não ser que pague)')}` : v)
+  if (!pl) { const e = effectOf(q); return e && { v: end(e.v), h: e.h } }
+  const dmg = q.match(/\bdeals? (\d+|X) damage to (?:any )?(?:\w+ )*?target/i)
+  if (dmg) return { v: end(tx('leva {d} de dano', { d: dmg[1] })), h: 1 }
+  // só o que o jogador-alvo faz: do «target player» até ao fim dessa parte («…loses 1 life | and you gain 1 life»)
+  const own = q.match(/\btarget (?:player|opponent)\b(.*)$/i)?.[1].split(/\b(?:and|then|,) (?:you|each)\b/i)[0]
+  const hit = own && PFX.map(([re, f]) => { const m = own.match(re); return m && { i: m.index, v: f(m) } }).filter(Boolean).sort((a, b) => a.i - b.i)
+  return hit?.length ? { v: end(hit.map(x => x.v).join(', ')), h: 0 } : null
+}
+
 // o substantivo do alvo («nonland permanent an opponent controls») em português; o que não se reconhece fica em inglês
 const BASE = { creature: [tx('criatura'), 'f'], permanent: [tx('permanente'), 'm'], artifact: [tx('artefacto'), 'm'], enchantment: [tx('encantamento'), 'm'],
   land: [tx('terreno'), 'm'], planeswalker: ['planeswalker', 'm'], player: [tx('jogador'), 'm'], opponent: [tx('adversário'), 'm'], card: [tx('carta'), 'f'],
@@ -189,6 +209,8 @@ const ASK = [
   [/^Choose an? (.+?) card name\.?$/i, m => { const n = nounPt(`${m[1]} card`), t = !n && nounPt(m[1]); return n ? tx('Diz o nome de uma {n}.', { n: n.n }) : t ? tx('Diz o nome de uma carta de {n}.', { n: t.n }) : tx('Diz o nome de uma carta ({t}).', { t: m[1] }) }],
   [/^.+ activated (.+) - Choose a mode$/i, m => tx('Escolhe um modo de {c}.', { c: fClean(m[1]) })],
   [/^Choose (?:a )?mode\b.*$/i, () => tx('Escolhe um modo.')],
+  [/^Choose (two|three|four|\d+)(?: or more)? for (.+)$/i, m => tx('{c}: escolhe {n} opções.', { c: fClean(m[2]), n: { two: 2, three: 3, four: 4 }[m[1].toLowerCase()] || m[1] })],
+  [/^(?:Select|Choose) target (.+?)\.?$/i, m => { const n = nounPt(m[1]); return n ? `${tx('Escolhe o alvo')}: ${n.n}.` : `${tx('Escolhe o alvo')}: ${m[1]}` }],
   [/^Choose one\b.*$/i, () => tx('Escolhe uma opção.')],
   [/^Choose a direction$/i, () => tx('Escolhe uma direção.')],
   [/^Choose a pile$/i, () => tx('Escolhe um monte.')],
@@ -232,6 +254,11 @@ export function selfcheck(assert) {
     'Banishing Light': 'When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.',
     'Setessan Champion': 'Constellation — Whenever an enchantment you control enters, put a +1/+1 counter on this creature and draw a card.', 'Verduran Enchantress': 'Whenever you cast an enchantment spell, you may draw a card.' }
   const oracle = n => O[n] || ''
+  assert.equal(outcomeOf('Lightning Bolt (2) - Lightning Bolt deals 3 damage to any target.').v, 'leva 3 de dano'); assert.equal(outcomeOf('Lightning Bolt deals 3 damage to any target.', true).v, 'leva 3 de dano')
+  assert.equal(outcomeOf('Whenever a creature dies, target player loses 1 life and you gain 1 life.', true).v, 'perde 1 de vida'); assert.match(outcomeOf('Counter target spell unless its controller pays {3}.').v, /^é anulado \(a não ser/)
+  assert.equal(outcomeOf('Destroy target creature. Its controller draws a card.').v, 'será destruído'); assert.equal(outcomeOf('You may destroy target creature.'), null)
+  assert.equal(outcomeOf('Exile target creature. Draw a card, then destroy target land.'), null); assert.equal(outcomeOf('When Mulldrifter enters, draw two cards.'), null)
+  assert.equal(askPt('Choose two for Cryptic Command'), 'Cryptic Command: escolhe 2 opções.'); assert.equal(askPt('Select target creature'), 'Escolhe o alvo: criatura.')
   let r = reqOf({ msg: 'Spirit Mantle (47) - Spirit Mantle\n\nSelect target creature' }, oracle)
   assert.equal(r.kind, 'aura'); assert.equal(r.harm, -1); assert.match(r.line, /^Escolhe a criatura que Spirit Mantle vai encantar: recebe \+1\/\+1 — normalmente numa carta tua\.$/)
   assert.match(r.text, /^Enchant creature · Enchanted creature gets/)
@@ -262,7 +289,7 @@ export function selfcheck(assert) {
   assert.equal(askPt('Choose a creature card name.'), 'Diz o nome de uma carta de criatura.')
   assert.equal(askPt('Tu activated Cryptic Command (12) - Choose a mode'), 'Escolhe um modo de Cryptic Command.'); assert.equal(askPt('Choose one'), 'Escolhe uma opção.')
   assert.equal(askPt('Choose 2 colors (click, then CTRL/CMD + click)'), 'Escolhe 2 cores.')
-  assert.equal(askPt('Select target creature'), null); assert.equal(askPt('Choose a color\nmais'), null)
+  assert.equal(askPt('Select target creature'), 'Escolhe o alvo: criatura.'); assert.equal(askPt('Choose a color\nmais'), null)
   assert.deepEqual(['White', 'Blue', 'black', 'Red', 'Green', 'Colorless'].map(optPt), ['Branco', 'Azul', 'Preto', 'Vermelho', 'Verde', 'Incolor'])
   assert.deepEqual(['Artifact', 'Creature', 'Sorcery', 'Instant', 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map(optPt), ['Artefacto', 'Criatura', 'Feitiço', 'Instantâneo', 'Planície', 'Ilha', 'Pântano', 'Montanha', 'Floresta'])
   assert.deepEqual(['Yes', 'No', 'Play', 'Draw', 'Odds', 'Evens', 'heads'].map(optPt), ['Sim', 'Não', 'Jogar primeiro', 'Comprar (ir em segundo)', 'Ímpar', 'Par', 'Cara'])
