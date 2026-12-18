@@ -1564,3 +1564,48 @@ import { ptExplain } from './src/game.js'
   assert.match(t, /ValidTgts\$ Permanent\.nonLand\+OppCtrl,Card\.inZoneStack\+OppCtrl \| TgtPrompt\$.*\| TgtZone\$ Stack,Battlefield \| Origin\$ Battlefield,Stack \| Destination\$ Hand/)
   assert.match(t, /^ALTERNATE$/m); assert.match(t, /UnlessCost\$ PayLife<3>/)  // a face de terreno mantém «pagar 3 de vida ou entra virado»
 }
+{ const { drawerSeat, fpPrefs } = await import('./src/fpprefs.js')  // gavetas: quem está a jogar passa para a mesa; a escolha à mão fica até mudar
+  const m = {}, ids = ['b', 'c', 'd']
+  assert.equal(fpPrefs().follow, true)
+  assert.equal(drawerSeat(m, ids, 'a'), 'b')
+  assert.equal(drawerSeat(m, ids, 'c'), 'c')
+  m.k = 'd'; assert.equal(drawerSeat(m, ids, 'c'), 'd')  // escolhido à mão durante a vez de c
+  assert.equal(drawerSeat(m, ids, 'b'), 'b'); assert.equal(drawerSeat(m, ids, 'a'), 'b')  // a minha vez: fica o último
+  assert.equal(drawerSeat(m, ids, 'a', ['d']), 'd'); assert.equal(drawerSeat(m, ids, 'a', []), 'd')
+  const off = {}; drawerSeat(off, ids, null); off.k = 'c'
+  assert.equal(drawerSeat(off, ids, null), 'c'); assert.equal(drawerSeat(off, ids, null, ['b']), 'b')  // desligado: só os ataques
+}
+{ const { recSeeds } = await import('./src/data.js')  // ★ esquecidas num deck já feito não escondem o resto do deck
+  const C = [...Array(30)].map((_, i) => ({ n: `c${i}`, i, mt: i > 27 ? 'Land' : 'Creature' })), d = { byName: new Map(C.map(c => [c.n, c])) }
+  const main = n => Object.fromEntries(C.slice(0, n).map(c => [c.n, 1])), seeds = ['c5', 'c6']
+  assert.deepEqual(recSeeds(d, { seeds, main: main(10), commanders: ['c0'] }), { seeds: [5, 6], whole: false })  // no início mandam as ★
+  const w = recSeeds(d, { seeds, main: main(30), commanders: ['c0'] })
+  assert.ok(w.whole && w.seeds.length === 28 && w.seeds.slice(0, 3).join() === '0,5,6')  // feito: o deck todo, sem terrenos, ★ à frente
+  assert.equal(recSeeds(d, { seeds: [], main: main(3) }).whole, true)
+  assert.equal(recSeeds(d, { seeds: ['c1'], main: { c2: 4, c3: 4, c4: 4, c5: 4, c6: 4 } }).whole, true) }  // 60 cartas: contam as cópias
+{ const { deckThemes, planLinks, SYN } = await import('./src/synergy.js')  // sagas + auto-mill + reanimação (o deck da Narci do Hubert)
+  assert.ok(SYN.length <= 32 && new Set(SYN.map(s => s.k)).size === SYN.length)  // um bit por tema
+  const C = [
+    ['Narci', 'Legendary Creature — Human Bard', 'Lifelink\nWhenever you sacrifice an enchantment, draw a card.\nWhenever the final chapter ability of a Saga you control resolves, each opponent loses X life.', 5, '3/3'],
+    ['Eldest', 'Enchantment — Saga', 'I — Each opponent sacrifices a creature.\nIII — Put target creature or planeswalker card from a graveyard onto the battlefield under your control.', 5],
+    ['Saga A', 'Enchantment — Saga', 'I — Draw a card.', 3], ['Saga B', 'Enchantment — Saga', 'I — You gain 3 life.', 3],
+    ['Weaver', 'Enchantment Creature — Spider', 'Reach\nAt the beginning of your upkeep, mill two cards.', 3, '2/3'],
+    ['Unearthing', 'Sorcery', 'Return target creature card with mana value 3 or less from your graveyard to the battlefield.', 1],
+    ['Sythis', 'Enchantment Creature — Nymph', 'Whenever you cast an enchantment spell, you gain 1 life and draw a card.', 2, '1/2'],
+    ['Summon Big', 'Enchantment Creature — Saga Dragon', 'I — Destroy target creature.', 9, '9/9'],
+    ['Ruin', 'Creature — Crab', 'Whenever a land you control enters, each opponent mills three cards.', 1, '0/3'],
+    ['Aura Fan', 'Creature — Human', 'Whenever this creature becomes enchanted, draw a card. Enchanted creatures you control have vigilance.', 2, '2/2'],
+  ].map(([n, t, o, cmc, pt = ''], i) => ({ n, t, o, ci: '', co: '', kw: [], i, cmc, mc: '', pt, lg: 1, er: 100 + i, tg: [], mt: t.split(' ')[0] }))
+  for (const c of C) c.ro = rolesOf(c)
+  const d = { cards: C, byName: new Map(C.map(c => [c.n, c])), meta: { formats: [] } }, by = n => d.byName.get(n)
+  const { cats } = deckThemes(d, { commanders: ['Narci'], main: { Eldest: 4, 'Saga A': 4, 'Saga B': 4, Weaver: 4, Unearthing: 4, Sythis: 4, 'Aura Fan': 2 } })
+  const cat = k => cats.find(x => x.s.k === k), names = l => l.map(y => y.c.n).sort()
+  assert.ok(cat('saga') && cat('saga').E === 12 && cat('saga').pay.some(y => y.c.n === 'Narci'))
+  assert.deepEqual(names(cat('reanimate').en), ['Eldest', 'Unearthing'])
+  assert.deepEqual(names(cat('reanimate').pay), ['Weaver'])  // o auto-mill serve a reanimação
+  assert.deepEqual(names(cat('reanimate').uses(by('Summon Big'))), ['Eldest'])  // MV 9: não é alvo de «mana value 3 or less»
+  assert.deepEqual(cat('reanimate').uses(by('Ruin')), [])  // o mill do adversário não enche o teu cemitério
+  assert.ok(!names(cat('auras').trig(by('Saga A'))).includes('Aura Fan'))  // uma saga não encanta criatura nenhuma
+  const hits = planLinks(cats, by('Saga A')).flatMap(l => l.tr.map(y => y.c.n)).filter(n => n === 'Sythis')
+  assert.equal(hits.length, 1)  // um encantamento dispara a Sythis uma vez, não em dois temas
+  console.log('selfcheck sagas e reanimação ok') }

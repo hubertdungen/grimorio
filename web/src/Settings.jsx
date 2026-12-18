@@ -175,6 +175,7 @@ function TableKeys() {
         </select>
         <small className="muted">{{ auto: tx('Gavetas no telemóvel e no tablet ao alto (e no telemóvel deitado); todos à vista no tablet deitado e no computador.'), drawers: tx('Gavetas: jogas como num 1 contra 1; a gaveta de cima troca de adversário e a de baixo mostra o parceiro.'), all: tx('Todos os jogadores à vista ao mesmo tempo, como antes.') }[p.multi]}</small></label>
       <label className="chk"><input type="checkbox" checked={p.manaOrbit} onChange={e => save({ manaOrbit: e.target.checked })} /> {tx('Mana por usar a orbitar a esfera da vida (usada, junta-se à esfera; perdida, rebenta)')}</label>
+      <label className="chk"><input type="checkbox" checked={p.follow} onChange={e => save({ follow: e.target.checked })} /> {tx('Nas gavetas, passar sozinho para quem está a jogar: quem tem a vez ou um feitiço na pilha (desligado: trocas tu; só os ataques e as escolhas mudam a vista)')}</label>
       <label className="chk"><input type="checkbox" checked={p.teamOrb} onChange={e => save({ teamOrb: e.target.checked })} /> {tx('Two-Headed Giant nas gavetas: uma esfera da equipa, maior, a meio da mesa (desligado: uma esfera em cada lado, como antes)')}</label>
       <label className="fmt"><span>{tx('Tamanho das cartas na mesa')}</span>
         <select value={p.cardPx} onChange={e => save({ cardPx: +e.target.value })}>

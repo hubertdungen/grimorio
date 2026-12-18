@@ -1,7 +1,7 @@
 import { matchArts, shrink } from './artmatch.js'
 import { createContext, useContext, lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { HATE, CAT_LABEL } from './tests.js'
-import { unaccent, fetchSets, fetchSetCards, findSet, search, recommend, termsOf, termMatch, narrowHate, similar, deckCombos, deckPlan, deckCuts, deckLinks, sideSuggest, fetchMeta, metaIndex, detectArchetype, STYLES, LEVELS, comboTurn, pctP, passes, fetchPrints, fetchEdh, TAG_LABEL, TAG_GROUPS, TYPES, TYPE_LABEL, COLORS, img, sideways, pidOf, basicList, CREATURE_TYPES, sf, fmtBit, deckTribe, edhIndex, intentTerms, termLabel } from './data.js'
+import { unaccent, fetchSets, fetchSetCards, findSet, search, recommend, termsOf, termMatch, narrowHate, similar, deckCombos, deckPlan, recSeeds, deckCuts, deckLinks, sideSuggest, fetchMeta, metaIndex, detectArchetype, STYLES, LEVELS, comboTurn, pctP, passes, fetchPrints, fetchEdh, TAG_LABEL, TAG_GROUPS, TYPES, TYPE_LABEL, COLORS, img, sideways, pidOf, basicList, CREATURE_TYPES, sf, fmtBit, deckTribe, edhIndex, intentTerms, termLabel } from './data.js'
 import { canBeCommander, landAdvice, targetsFor, maxCopies, FORMAT, ideaSeeds, subsOf, pairOk } from './formats.js'
 import { count as zoneCount } from './deck.js'
 import { deckIndices, stats, sampleHand, exportList, landOdds } from './deck.js'
@@ -549,17 +549,16 @@ function useDeckRecs(data, deck, fmt, ctx0, filters0, limit) {
   const tastes = useTastes(data, deck)
   const seedsIdx = useMemo(() => deck.seeds.map(n => data.byName.get(n)).filter(Boolean).map(c => c.i), [data, deck.seeds])
   const seedTerms = useMemo(() => deck.seedTerms || [], [deck.seedTerms])
-  const intent = useMemo(() => intentTerms(data, { seeds: deck.seeds, seedTerms }), [data, deck.seeds, seedTerms])  // + o que as cartas de partida partilham
+  const from = useMemo(() => recSeeds(data, deck), [data, deck.commanders, deck.main, deck.seeds])
+  const intent = useMemo(() => (from.whole ? seedTerms : intentTerms(data, { seeds: deck.seeds, seedTerms })), [data, deck.seeds, seedTerms, from.whole])  // + o que as cartas de partida partilham (num deck já feito manda o plano dele)
   const have = useMemo(() => deckIndices(deck, data), [deck, data])
   const cmdIdx = useMemo(() => deck.commanders.map(n => data.byName.get(n)?.i).filter(x => x != null), [data, deck.commanders])
   const ideaK = JSON.stringify(ideaSeeds(deck, data, fmt)), ideas = useMemo(() => JSON.parse(ideaK), [ideaK])  // estável: só muda com eles
   const seeds = useMemo(() => {
-    if (seedsIdx.length) return seedsIdx
-    const main = Object.keys(deck.main).map(n => data.byName.get(n)).filter(c => c && c.mt !== 'Land').map(c => c.i).reverse()
-    if (!cmdIdx.length && !main.length && seedTerms.length)  // só sementes-termo (Flying, Rat…): partem das cartas mais jogadas que as têm
+    if (!from.seeds.length && seedTerms.length)  // só sementes-termo (Flying, Rat…): partem das cartas mais jogadas que as têm
       return data.cards.filter(c => seedTerms.some(t => termMatch(c, t)) && passes(c, null, ctx)).sort((a, b) => (a.er || 1e9) - (b.er || 1e9)).slice(0, 8).map(c => c.i)
-    return [...cmdIdx, ...main]
-  }, [seedsIdx, cmdIdx, deck.main, data, seedTerms, ctx])
+    return from.seeds
+  }, [from, data, seedTerms, ctx])
   const deckStats = useMemo(() => stats(deck, data), [deck, data])
   const needs = useMemo(() => {
     if (deckStats.spells + deckStats.lands < 10) return {}
@@ -570,8 +569,8 @@ function useDeckRecs(data, deck, fmt, ctx0, filters0, limit) {
   const archetype = useMemo(() => detectArchetype(meta, have), [meta, have])
   const bracket = fmt.cmd === 'commander' ? (deck.bracket ? +deck.bracket : pf?.nivel && pf.nivel <= 3 ? pf.nivel : null) : null
   const gcCount = useMemo(() => have.filter(i => data.cards[i].gc).length, [have, data])
-  // plano do deck (temas com cópias reais); com sementes escolhidas, recommend tira-o das sementes
-  const profile = useMemo(() => (seedsIdx.length ? null : deckThemes(data, deck.prefs?.cmdTexto === false ? { ...deck, commanders: [] } : deck).cats), [data, deck, seedsIdx.length])
+  // plano do deck (temas com cópias reais); com ★ num deck ainda no início, recommend tira-o das ★
+  const profile = useMemo(() => (from.whole ? deckThemes(data, deck.prefs?.cmdTexto === false ? { ...deck, commanders: [] } : deck).cats : null), [data, deck, from.whole])
   // rq: os argumentos de recommend sem filtros nem limite (💪 Reforçar pede por função, com o orçamento das preferências)
   const rq = useMemo(() => ({ seeds, seedTerms: intent, have: [...new Set([...have, ...seedsIdx])], ctx, commanders: cmdIdx, needs, co, deckStats, bracket, gcCount, meta, archetype, prefs: deck.prefs, tastes, deckSize: fmt.size[0] >= 99 ? 99 : Math.max(40, fmt.size[0] || 60), turn: comboTurn(fmt), profile, ideas, budget: pf?.orcamento ? { priceMax: pf.orcamento } : null }),
     [seeds, intent, have, seedsIdx, ctx, cmdIdx, needs, co, deckStats, bracket, gcCount, meta, archetype, deck.prefs, tastes, fmt, profile, ideas, pf?.orcamento])
@@ -579,7 +578,7 @@ function useDeckRecs(data, deck, fmt, ctx0, filters0, limit) {
   const plan = useMemo(() => deckPlan(data, have), [data, have])
   // trocas: preparadas só quando um «+» as pede (o rato em cima ou o menu aberto); swap.js guarda-as por deck
   const swaps = useMemo(() => (c, o) => prepareSwaps(data, deck, fmt, ctx, { co, archetype, meta, evidence: ctx.tests })(c, o), [data, deck, fmt, ctx, co, archetype, meta])
-  return { recs, seeds, seedsIdx, have, usingDeck: !seedsIdx.length, plan, profile, co, cmdIdx, needs, bracket, meta, archetype, tastes, swaps, rq, deckStats }
+  return { recs, seeds, seedsIdx, have, usingDeck: from.whole, plan, profile, co, cmdIdx, needs, bracket, meta, archetype, tastes, swaps, rq, deckStats }
 }
 
 // o plano que as sugestões servem: os temas do deck (synergy.js), com as cartas que ativam e as que beneficiam
@@ -1186,7 +1185,7 @@ export function SuggestView({ data, deck, fmt, ctx, act, setDeck, sugTag, setSug
       <div className="seeds">
         <div>
           <h3>{tx('Sementes')}</h3>
-          <p className="muted small">{usingDeck ? (seeds.length ? tx('Sem sementes: as sugestões partem do deck inteiro.') : tx('Escolhe 3 a 5 cartas de que gostas e o Grimório mostra o universo de cartas que combinam com elas.')) : tx('As sugestões partem destas cartas (e evitam o que já está no deck).')}</p>
+          <p className="muted small">{usingDeck && deck.seeds.length ? tx('O deck já está composto: as sugestões partem dele inteiro e puxam para estas cartas.') : usingDeck ? (seeds.length ? tx('Sem sementes: as sugestões partem do deck inteiro.') : tx('Escolhe 3 a 5 cartas de que gostas e o Grimório mostra o universo de cartas que combinam com elas.')) : tx('As sugestões partem destas cartas (e evitam o que já está no deck).')}</p>
         </div>
         <div className="chips">
           {deck.seeds.map(n => { const c = data.byName.get(n); return c && <span key={n} className="chip"><button className="link" onClick={() => act.open(c)}>{n}</button><button onClick={() => act.toggleSeed(c)} aria-label={tx('Retirar')}>×</button></span> })}
@@ -1498,7 +1497,9 @@ export function CombosView({ data, deck, ctx, act }) {
   const have = useMemo(() => [...new Set([...deckIndices(deck, data), ...deck.seeds.map(n => data.byName.get(n)?.i).filter(x => x != null)])], [deck, data])
   const { full, near } = useMemo(() => deckCombos(data, have, ctx), [data, have, ctx])
   // ponytail: o índice das categorias (~0,6 s na 1.ª vez, 34k cartas) bloqueia a abertura do separador; passar para um worker se pesar no telemóvel
-  const syn = useMemo(() => deckSynergy(data, deck, ctx), [data, deck, ctx])
+  const cmdIdx = useMemo(() => deck.commanders.map(n => data.byName.get(n)?.i).filter(x => x != null), [data, deck.commanders])
+  const co = useEdhrec(data, cmdIdx, cmdIdx)  // os decks reais do comandante ajudam a ordenar os reforços de cada tema
+  const syn = useMemo(() => deckSynergy(data, deck, ctx, { co }), [data, deck, ctx, co])
   const [n, setN] = useState(30)
   if (!have.length) return <div className="view"><Empty>{tx('Junta cartas ao deck (ou sementes) para ver as sinergias, os combos que já tens e os que estão a uma carta.')}</Empty></div>
   return (
@@ -1537,7 +1538,9 @@ const Bar = ({ v, max, label, target, onClick }) => (
 
 // as peças da Análise que vêm do motor de sugestões (uma só chamada): melhorias, base de mana, plano e o atalho às sugestões
 function usePlanCuts({ data, deck, fmt, ctx, act, issues }) {
-  const { recs, plan, co, cmdIdx, needs, meta, archetype } = useDeckRecs(data, deck, fmt, ctx, null, 150)
+  const { recs, plan: plan0, profile, co, cmdIdx, needs, meta, archetype } = useDeckRecs(data, deck, fmt, ctx, null, 150)
+  // os mesmos temas que mandam nas sugestões (synergy.js): sagas, reanimação, Gates…; sem eles, os eixos por papéis
+  const plan = profile?.some(x => x.raw >= 0.3) ? profile.filter(x => x.raw >= 0.3).slice(0, 5).map(x => ({ label: x.s.name, roles: x.s.fn ? [] : [1], enablers: x.E, payoffs: x.P, n: x.E, fn: x.s.fn })) : plan0
   const toSug = key => { try { localStorage.setItem(key, '1') } catch { /* sem armazenamento */ } act.suggestFor('') }
   const manaCard = (
     <Fold>
@@ -1556,7 +1559,7 @@ function usePlanCuts({ data, deck, fmt, ctx, act, issues }) {
         <h3>{tx('Plano do deck')} <Hint t={tx('Os eixos do deck: cartas que geram algo (fichas, marcadores, cemitério…) e cartas que o aproveitam.')} /></h3>
         {archetype && <p className="small">{tx('Arquétipo provável:')} <b>{archetype.name}</b> <span className="muted">({tx('{n} cartas do núcleo, {p}% do meta de {f}', { n: archetype.got, p: Math.round(archetype.share * 100), f: fmt.name })})</span></p>}
         {plan.length ? plan.map(x => (
-          <div key={x.label} className="plan-row"><b>{x.label}</b><span className="muted small">{x.roles.length ? tx('{a} geram · {b} aproveitam', { a: x.enablers, b: x.payoffs }) : tx('{n} criatura|{n} criaturas', { n: x.n })}</span></div>
+          <div key={x.label} className="plan-row"><b>{x.label}</b><span className="muted small">{x.roles.length ? tx('{a} geram · {b} aproveitam', { a: x.enablers, b: x.payoffs }) : x.fn ? tx('{n} carta|{n} cartas', { n: x.n }) : tx('{n} criatura|{n} criaturas', { n: x.n })}</span></div>
         )) : <p className="muted small">{tx('Ainda sem eixo claro. Os eixos aparecem quando há cartas que geram algo (fichas, marcadores, cemitério…) e outras que o aproveitam.')}</p>}
         {plan[0] && <p className="muted small">{tx('As sugestões dão mais peso a cartas que alimentam ou aproveitam estes eixos, e dizem com que cartas do deck interagem.')}</p>}
       </section>),

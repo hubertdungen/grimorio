@@ -3,7 +3,7 @@
 import { testsBoost, wrDelta } from './tests.js'
 import { landInfo, offColorLand } from './mana.js'
 import { tx, num, LOCALE } from './i18n.js'
-import { deckThemes } from './synergy.js'
+import { deckThemes, planLinks, linkV, SAT, bigBody } from './synergy.js'
 import { hateMatch, hateScore } from './hate.js'
 import { setVocab, setOriginals, flavorHit, norm } from './vocab.js'
 import { ARCH, archScore, archRank } from './archetypes.js'
@@ -776,13 +776,15 @@ export function recommend(data, { seeds, have, ctx, filters, limit = 60, seedTer
   const [tribe, tribeN] = Object.entries(tribeCount).sort((a, b) => b[1] - a[1])[0] || []
   // Perfil do deck (synergy.js deckThemes): os temas com quem ativa e quem beneficia, em cópias. É o plano do deck:
   // uma sugestão vale pelo que dispara ou aproveita nele (um encantamento num deck de constelação), não por ser parecida.
-  const prof = profile || deckThemes(data, { main: Object.fromEntries(tSeeds.map(i => [cards[i].n, 1])) }).cats
+  // o comandante pesa mais (deckThemes), a não ser que haja um tema pedido: aí manda o pedido
+  const lead = i => !intent && cmdSet.has(i)
+  const prof = profile || deckThemes(data, { main: Object.fromEntries(tSeeds.filter(i => !lead(i)).map(i => [cards[i].n, 1])), commanders: tSeeds.filter(lead).map(i => cards[i].n) }).cats
   const maxRaw = Math.max(0, ...prof.map(x => x.raw))
   // fm/pm: o lado escasso vale até 1,5× (combustível quando há mais quem beneficie, e vice-versa; Mesa Enchantress com 32 encantamentos)
   const scarce = (a, b) => 1 + 0.5 * Math.min(1, Math.max(0, a / Math.max(1, b) - 1))
   // o controlo (synergy.js ctrlCat) não tem lados: uma resposta ou compra num deck de controlo vale como as duas metades de um tema
   const plan = prof.map(x => ({ x, w: Math.min(1, x.raw) * Math.min(1, x.raw / (0.5 * maxRaw)), fm: scarce(x.P, x.E), pm: x.s.fn ? 1.5 : scarce(x.E, x.P) })).filter(p => p.w >= 0.1)
-  const hasPlan = maxRaw >= 0.6, SAT = 6  // SAT: cópias do outro lado que já fazem do tema um motivo inteiro
+  const hasPlan = maxRaw >= 0.6, planOf = new Map(plan.map(p => [p.x, p])), planCats = plan.map(p => p.x)
   // temas do plano que SÃO a intenção (as cartas do deck com o termo estão quase todas de um lado do tema, e são metade dele:
   // muralhas → «Defensores e muralhas»; goblins → «Tribal: Goblin»): quem os aproveita serve a intenção mesmo sem dizer
   // «wall» (Assault Formation, Arcades: a resistência como dano). «Sempre que lanças» (cartas baratas) não é a intenção.
@@ -907,7 +909,7 @@ export function recommend(data, { seeds, have, ctx, filters, limit = 60, seedTer
     P.tribo -= 0.06 * dead.length
     // Plano de reanimação: as criaturas grandes são o alvo.
     const power = parseInt(c.pt) || 0
-    const reanTarget = reanimators.length > 0 && c.mt === 'Creature' && (power >= 6 || c.cmc >= 6)
+    const reanTarget = reanimators.length > 0 && c.mt === 'Creature' && (power >= 6 || bigBody(c))
     if (reanTarget) P.tribo += 0.1
     // Respostas de sideboard contam pouco como cartas do deck principal.
     if (c.tg.includes('hate')) P.texto *= 0.5
@@ -915,16 +917,15 @@ export function recommend(data, { seeds, have, ctx, filters, limit = 60, seedTer
     // o lado em falta de um tema desequilibrado vale mais. inter = os motivos, do mais forte para o mais fraco.
     const inter = [], engine = ENGINE.test(c.o.toLowerCase())
     let pv = 0
-    for (const { x, w, fm, pm } of plan) {
-      const tr = x.trig(c), us = x.uses(c)
+    for (const { x, tr, us } of planLinks(planCats, c)) {
+      const { w, fm, pm } = planOf.get(x)
       if (aligned.has(x) && us.length >= 3 && !ih.sw) { ih.ref.push({ k: 'plan', v: x.s.name }); ih.rw += 1 }  // um membro já conta como membro
-      const tq = tr.reduce((a, y) => a + y.q, 0), uq = us.reduce((a, y) => a + y.q, 0)
       // um motor do tema principal com combustível (compra a cada gatilho: Mesa Enchantress, Setessan Champion) vale por si:
       // o dobro como payoff, e conta como combustível, que é o que compra. Sem isto a enchantress criatura ficava muito abaixo
       // da encantamento (Enchantress's Presence), que soma ser combustível; só o do tema principal, senão os motores dos temas
       // menores (Beast Whisperer, Tome of the Guildpact num deck de encantamentos) passavam à frente do plano
-      const eng = engine && x === prof[0] && uq >= SAT
-      const vt = w * (eng ? 1 : Math.min(1, tq / SAT)) * fm, vu = w * Math.min(1, uq / SAT) * pm * (eng ? 2 : 1)
+      const eng = engine && x === prof[0] && x.s.k !== 'blink' && linkV(us) === 1
+      const vt = w * (eng ? 1 : linkV(tr)) * fm, vu = w * linkV(us) * pm * (eng ? 2 : 1)
       if (vt + vu < 0.04) continue
       // na tribo, membro e lord são a mesma carta: os dois lados contam uma vez e meia, não duas (senão a tribo tapa os outros eixos)
       pv += x.s.tribe ? Math.max(vt, vu) + 0.5 * Math.min(vt, vu) : vt + vu
@@ -940,7 +941,8 @@ export function recommend(data, { seeds, have, ctx, filters, limit = 60, seedTer
     if (intent && onIntent) P.popular *= 2.5  // entre as cartas do tema, as mais jogadas primeiro (Brainstorm antes de um feitiço qualquer)
     // sem teto baixo: um motor que dispara e aproveita (Enchantress's Presence) vale mais do que só combustível (Snake Umbra);
     // fechar um combo conta como servir o plano (Walking Ballista com o Heliod), senão mil encantamentos tapavam-no
-    P.plano = 0.16 * Math.min(4, pv + (completes ? 2 * Math.min(1.5, cw / 0.18) : 0))  // um combo provável (wP > 1) vale mais
+    // um combo com uma carta que não liga a mais nada do deck é uma peça solta: ajuda, mas não passa à frente do plano
+    P.plano = 0.16 * Math.min(4, pv + (completes ? (pv >= 0.3 || !hasPlan ? 2 : 0.5) * Math.min(1.5, cw / 0.18) : 0))  // um combo provável (wP > 1) vale mais
     // Decks reais (EDHREC): inclusão e sinergia com o comandante, lift com as outras cartas.
     const edh = co?.get(i)
     let edhCmd = null
@@ -1114,6 +1116,21 @@ const AXES = [
   [tx('Instantâneos e feitiços'), 'spells', 'spellPayoff'], [tx('Artefactos'), 'artifactMaker', 'artifactPayoff'],
   [tx('Terrenos (landfall)'), 'extraLands', 'landfall'], [tx('Compra de cartas'), 'draw', 'drawPayoff'],
 ]
+
+/**
+ * De onde partem as sugestões: { seeds, whole }. Sem ★, do deck inteiro. Com ★ e um deck ainda no início, das ★. Com ★ e
+ * um deck já feito (as ★ ficam guardadas desde a criação), outra vez do deck inteiro, com as ★ à frente a puxar (pinned):
+ * 7 ★ num deck de 100 escondiam as outras 93 cartas.
+ */
+export function recSeeds(data, deck) {
+  const idx = l => l.map(n => data.byName.get(n)).filter(Boolean), cmd = idx(deck.commanders || []).map(c => c.i)
+  const stars = idx(deck.seeds || []).map(c => c.i), own = new Set([...stars, ...cmd])
+  const main = idx(Object.keys(deck.main || {})).filter(c => c.mt !== 'Land')
+  const rest = main.filter(c => !own.has(c.i)).reduce((a, c) => a + deck.main[c.n], 0)
+  if (stars.length && (rest < 20 || rest < stars.length)) return { seeds: stars, whole: false }
+  return { seeds: [...new Set([...cmd, ...stars, ...main.map(c => c.i).reverse()])], whole: true }
+}
+
 export function deckPlan(data, idxs) {
   const out = []
   idxs = idxs.filter(i => !data.cards[i].tg.includes('hate'))
@@ -1145,6 +1162,7 @@ export function deckCuts(data, deck, { ctx, co, commanders = [], needs = {}, rec
   const byRole = Object.fromEntries(ALL_ROLES.map(r => [r, []]))
   for (const i of all) for (const r of ALL_ROLES) if (cards[i].ro & RB[r]) byRole[r].push(i)
   const full = new Set(deckCombos(data, all, ctx).full.flatMap(x => x.cb[1]))
+  const themes = deckThemes(data, deck).cats.filter(x => !x.s.fn && x.raw >= 0.3)  // o plano do deck (sagas, reanimação…), além dos papéis
   const name = i => cards[i].n
   const sims = new Map()
   for (const i of nonland) {
@@ -1194,6 +1212,7 @@ export function deckCuts(data, deck, { ctx, co, commanders = [], needs = {}, rec
       if (c.ro & RB[a]) for (const j of byRole[b]) if (j !== i) partners.add(j)
       if (c.ro & RB[b]) for (const j of byRole[a]) if (j !== i) partners.add(j)
     }
+    for (const { tr, us } of planLinks(themes, c)) for (const y of [...tr, ...us]) if (y.c.i !== i) partners.add(y.c.i)
     fit += 0.05 * Math.min(4, partners.size)
     const inCombo = full.has(i)
     if (inCombo) fit += 0.25
