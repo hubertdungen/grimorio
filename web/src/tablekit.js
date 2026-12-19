@@ -20,11 +20,12 @@ export function useDrag(onDrop, onLong, onMove, sel = '[data-h], .bside.bottom .
     if (e.button > 0) return
     const el = e.target.closest(sel)
     if (!el) {
-      const card = e.pointerType !== 'mouse' && onPeek && e.target.closest('[data-z^="k:"], [data-zid], .hc[data-z], .stk[data-z]')
+      const card = e.pointerType !== 'mouse' && onPeek && e.target.closest('[data-z^="k:"], [data-zid], .hc[data-z], .stk[data-z], .cmdz[data-z]:not([data-z="n:"])')
       if (!card) return
       let peeked = false
-      const x0 = e.clientX, y0 = e.clientY, t = setTimeout(() => { peeked = true; buzz(); onPeek(card) }, 450)
-      const off = () => { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', off); removeEventListener('pointercancel', off)
+      const x0 = e.clientX, y0 = e.clientY, ts0 = e.timeStamp, open = () => { if (!peeked) { peeked = true; buzz(); onPeek(card) } }, t = setTimeout(open, 450)
+      const off = ev => { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', off); removeEventListener('pointercancel', off)
+        if (ev?.type === 'pointerup' && ev.timeStamp - ts0 >= 450) open()
         if (peeked) { dragged.current = true; setTimeout(() => { dragged.current = false }, 0) } }
       const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) off() }
       addEventListener('pointermove', mv); addEventListener('pointerup', off); addEventListener('pointercancel', off)
@@ -34,7 +35,8 @@ export function useDrag(onDrop, onLong, onMove, sel = '[data-h], .bside.bottom .
     const r = el.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY
     let gap = null, ghost = null, raf = 0, x = r.left + r.width / 2, y = r.top + r.height / 2, tx0 = x0, ty0 = y0, rot = 0, rx = 0, over = null, k = 1
     let longed = false
-    const long = e.pointerType !== 'mouse' && setTimeout(() => { longed = true; buzz(); onLong?.(id) }, 450)  // tocar e manter = ver em grande (com um toque de vibração)
+    const ts0 = e.timeStamp, openLong = () => { if (!longed && !ghost) { longed = true; buzz(); onLong?.(id) } }
+    const long = e.pointerType !== 'mouse' && setTimeout(openLong, 450)  // tocar e manter = ver em grande (com um toque de vibração)
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const mark = t => { if (over) over.classList.remove('fp-over'); over = t; if (t) t.classList.add('fp-over') }
     const targetAt = (px, py) => document.elementFromPoint(px, py)
@@ -70,6 +72,7 @@ export function useDrag(onDrop, onLong, onMove, sel = '[data-h], .bside.bottom .
     const up = ev => {
       clearTimeout(long)
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
+      if (long && ev.type === 'pointerup' && ev.timeStamp - ts0 >= 450) openLong()
       // depois de manter premido (carta em grande), o toque que se segue não é um clique: abria o menu do planeswalker por
       // cima da carta em grande, ou ativava/virava a carta
       if (longed && !ghost) { dragged.current = true; setTimeout(() => { dragged.current = false }, 0); return }

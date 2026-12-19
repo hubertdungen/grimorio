@@ -32,7 +32,7 @@ export const gestures = () => ({
 
 let claimed = -1e9, press = null, eatUntil = 0, tip = null, hovered = null
 // uma peça tratou ela própria o tocar e manter: vibra um pouco e o geral não faz mais nada
-export const held = (ms = 12) => { claimed = performance.now(); try { navigator.vibrate?.(ms) } catch { /* sem vibração */ } }
+export const held = (ms = 12) => { hideTip(); if (press) press.eat = true; claimed = performance.now(); try { navigator.vibrate?.(ms) } catch { /* sem vibração */ } }
 
 const NATIVE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]'  // o browser trata (selecionar, colar, abrir)
 const NOCALLOUT = 'img, svg, canvas, .fp, .board, .pc, .fp-card'
@@ -62,7 +62,7 @@ function fire() {
   t.dispatchEvent(new MouseEvent('mouseover', o)); hovered = t  // = passar o rato (sai no toque seguinte)
   const el = t.closest('[title]'), s = el?.getAttribute('title')
   const r = el?.getBoundingClientRect()
-  if (s && r.width * r.height < innerWidth * innerHeight / 4) { p.used = true; showTip(el, s); held() }  // não o title de um painel inteiro
+  if (s && r.width * r.height < innerWidth * innerHeight / 4) { p.used = true; held(); showTip(el, s) }  // não o title de um painel inteiro
 }
 
 if (globalThis.document) {
