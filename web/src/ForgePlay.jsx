@@ -553,8 +553,15 @@ function Ask({ a, st, data, answer, zoom, payCancel, undo, rv: rvLog, src, guard
   )
 }
 
-// a janela «Jogar / Ativar …?» fica sempre dentro do ecrã (no telemóvel deitado, por cima da carta, podia sair pelo topo)
-const onScreen = el => { if (!el) return; el.style.marginTop = ''; const q = el.getBoundingClientRect(); if (q.top < 8) el.style.marginTop = `${8 - q.top}px`; else if (q.bottom > innerHeight - 8) el.style.marginTop = `${innerHeight - 8 - q.bottom}px` }
+// a janela «Jogar / Ativar …?» fica sempre dentro do ecrã (no telemóvel deitado, por cima da carta, podia sair pelo topo, e em retrato não pode ficar por baixo da barra de ações)
+const onScreen = el => {
+  if (!el) return
+  el.style.marginTop = ''
+  const q = el.getBoundingClientRect(), barTop = document.querySelector('.fp-actbar')?.getBoundingClientRect().top
+  const maxB = (barTop && barTop > 80 ? Math.min(innerHeight, barTop) : innerHeight) - 8
+  if (q.top < 8) el.style.marginTop = `${8 - q.top}px`
+  else if (q.bottom > maxB) el.style.marginTop = `${maxB - q.bottom}px`
+}
 export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, series, onEnd, cols }) {  // cols: as cores de cada deck ({a, b}), para a esfera antes de haver cartas à vista  // againLabel: o texto do botão de voltar a jogar (torneios: o jogo seguinte da partida)
   usePlaying()  // a Taverna mostra «a jogar»
   const [live, setS] = useState(null), [err, setErr] = useState(''), [zoom, setZoom] = useState(null), [zone, setZone] = useState(null), [toast, setToast] = useState(null)
@@ -724,6 +731,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   const [endShown, setEndShown] = useState(false)
   useEffect(() => {
     if (!ended) { setEndShown(false); return }
+    setSideOpen(false)
     const t = setTimeout(() => setEndShown(true), s?.crash ? 0 : multi ? 4200 : 3200)
     return () => clearTimeout(t)
   }, [ended])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -1285,7 +1293,9 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   useEffect(() => { if (!held) return; const t = setTimeout(() => setHeld(null), 12000); return () => clearTimeout(t) }, [held])
   useEffect(() => { if (held && live?.ended) setHeld(null) }, [held, live?.ended])
   const P = fpPrefs()
-  const { compact, chrome, setChrome } = useGameFocus(fitBox), [sideOpen, setSideOpen] = useState(false), [promptOpen, setPromptOpen] = useState(false)
+  const { compact, chrome, setChrome } = useGameFocus(fitBox, !!st), [sideOpen, setSideOpen] = useState(false), [promptOpen, setPromptOpen] = useState(false)
+  const [portrait, setPortrait] = useState(() => innerHeight > innerWidth)
+  useEffect(() => { const f = () => setPortrait(innerHeight > innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   // mesas com 3–4 (Definições › Mesa › «Mesas com 3–4»): gavetas — tu e UM adversário, como num 1 contra 1; a gaveta de cima troca
   // de adversário, a de baixo mostra o lado do parceiro (Two-Headed Giant). Automático: gavetas no telemóvel e no tablet (ao alto,
   // ou deitado num ecrã baixo) e todos à vista no computador; ⊞ / ⊟ trocam durante o jogo
@@ -1304,6 +1314,22 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
   useEffect(() => { if (!drawers || !selKey || (focusP && selOf(focusP))) return; const t = tops.findIndex(selOf); if (t >= 0) setDFocus(t) }, [selKey, drawers])  // eslint-disable-line react-hooks/exhaustive-deps -- uma escolha noutra mesa: vai para lá
   useEffect(() => { if (!drawers || !focusP?.lost) return; const t = tops.findIndex(p => !p.lost); if (t >= 0) setDFocus(t) }, [drawers, focusP?.id, focusP?.lost])  // eslint-disable-line react-hooks/exhaustive-deps -- quem já saiu do jogo não fica à vista na gaveta
   const stage = useStage(fitBox, stageWrap, !!st, false, compact, `${drawers}`)
+  const stageBaseH = stage.H || STAGE[stage.shape][1]
+  const [scrollBox, setScrollBox] = useState({ h: 0, on: false })
+  useLayoutEffect(() => {
+    const tb = fitTable.current, wrap = stageWrap.current
+    if (!tb || !wrap || !stage.sc) return
+    const measure = () => {
+      const h = Math.max(stageBaseH, Math.ceil(tb.scrollHeight), Math.ceil(tb.parentElement?.scrollHeight || 0))
+      const on = h * stage.sc > wrap.clientHeight + 2
+      setScrollBox(prev => (Math.abs(prev.h - h) > 1 || prev.on !== on ? { h, on } : prev))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(tb); ro.observe(wrap)
+    for (const c of tb.children) ro.observe(c)
+    return () => ro.disconnect()
+  }, [stageBaseH, stage.sc, seqKey, drawers, P.cardPx, P.persp])
   // a arte escolhida em cada deck ({a: {carta: edição/imagem}, b: …}): estável entre estados para não redesenhar a mesa toda
   const artsKey = JSON.stringify(s?.arts || null), artsCtx = useMemo(() => ({ arts: JSON.parse(artsKey), k: null }), [artsKey])
   const im = (c, size) => img(c, size, false, artOf(artsCtx.arts, null, c))
@@ -1564,10 +1590,11 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
     <div className={`fp ${dice.res ? 'dice-on' : ''} ${compact ? 'compact' : ''} ${drawers ? 'drawers' : ''} ${teamOrb ? 'has-team-orb' : ''} ${compact && sideOpen ? 'side-open' : ''}`} ref={fitBox} onMouseLeave={() => { setZoom(null); peek.hide() }} onMouseOver={onOver} onPointerDown={peek.hide}
       onPointerDownCapture={e => { if (e.target.closest('.fp-stagebox') && dice.grab(e)) e.stopPropagation() }}>
       {drawerTop}
-      <div className="fp-stagebox" ref={stageWrap} style={{ height: compact ? undefined : stage.h }}>
+      <div className={`fp-stagebox ${scrollBox.on ? 'scrollable' : ''}`} ref={stageWrap} style={{ height: compact ? undefined : stage.h }}>
+      {scrollBox.on && <div className="fp-scrollpad" aria-hidden="true" style={{ height: `${Math.ceil(scrollBox.h * stage.sc)}px` }} />}
       <FsBtn className="on-table" />
       {multiT && !drawers && <button type="button" className="fs-mini fp-dback" onClick={() => setAllView(false)} title={tx('Gavetas: um adversário de cada vez')} aria-label={tx('Gavetas: um adversário de cada vez')}>⊟</button>}
-      <div className={`fp-stage ${stage.shape} ${stage.short ? 'short' : ''} ${P.persp ? 'persp' : ''} ${P.oppFace === 'far' ? 'opp-far' : ''}`} data-sc={stage.sc} style={{ width: stage.W || STAGE[stage.shape][0], height: stage.H || STAGE[stage.shape][1], transform: `translateX(${stage.left}px) scale(${stage.sc})`, '--tilt': `${P.tilt}deg`, '--tf': P.tilt / 45 }}>
+      <div className={`fp-stage ${stage.shape} ${stage.short ? 'short' : ''} ${P.persp ? 'persp' : ''} ${P.oppFace === 'far' ? 'opp-far' : ''}`} data-sc={stage.sc} data-stage-h={stageBaseH} style={{ width: stage.W || STAGE[stage.shape][0], minHeight: stageBaseH, height: 'auto', transform: `translateX(${stage.left}px) scale(${stage.sc})`, '--tilt': `${P.tilt}deg`, '--tf': P.tilt / 45 }}>
         {ended && !s.draw && !s.crash && !s.lost && s.winner && (ranks => ranks && <PlaceStones places={ranks} />)(placesOf({ winner: keyOf(players.find(p => p.name === s.winner) || me), places: s.places }, players.map(keyOf)))}
       <div className={`fp-table board table ${aiming ? 'fp-aiming' : ''} ${blocking ? 'fp-blocking' : ''} ${P.cardPx ? 'px' : ''} ${st.combat?.length || /COMBAT_DECLARE_BLOCKERS/.test(st.phase || '') ? 'combat-on' : ''} ${declaring ? 'fp-declaring' : ''}`} style={cardVars(P.cardPx) || undefined} ref={fitTable} onClick={onClick} onDoubleClick={onDouble} onMouseMove={tilt} onPointerDown={down}>
         {flipped.size > 0 && <style>{[...flipped].map(k => `.fp-table .pc[data-z="k:${k}"] .pc-f`).join(',')}{'{ transform: rotate(180deg); }'}</style>}
@@ -1595,15 +1622,15 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
         <small>{tx('toca para continuar')}</small></div>}
       <div className="fp-dice" ref={diceBox} /></div>
       {drawerBot}
-      {(touchDev || compact) && <div className={`fp-actbar ${pr && btns.some(b => b.on) ? 'mine' : ''}`}>  {/* telemóvel/tablet: o pedido e OK/Cancelar sempre à vista, por baixo da mesa */}
+      {(touchDev || compact || portrait) && <div className={`fp-actbar ${pr && btns.some(b => b.on) ? 'mine' : ''}`}>  {/* telemóvel/tablet: o pedido e OK/Cancelar sempre à vista, por baixo da mesa */}
         {compact && <GameMenuBtns chrome={chrome} setChrome={setChrome} side={sideOpen} setSide={setSideOpen} />}
         <p className={`${promptOpen || blockBox || atkBox ? 'open' : ''} ${/^Priority:/.test(pr?.msg || '') && !st.stack?.length && !blockBox && !atkBox ? 'routine' : ''}`} onClick={() => setPromptOpen(x => !x)}><Syms text={promptText(pr?.msg, st, me, compact, rq, phy)} />{blockBox}{atkBox}</p>
         {promptOpen && <ForWhat rq={rq} data={data} />}
         {startChoices}{unstick}{selPick}{phyPick}
         {mana.length > 0 && <span className="fp-pool">{mana.map(([k, n]) => <ManaOrb key={k} k={k} n={n} onClick={() => send({ c: 'mana', color: k })} />)}</span>}
         <span className="row-btns">{!startingPick && btns.map((b, k) => <button key={k} className={k ? '' : 'primary'} disabled={!b.on} onClick={() => pressBtn(b)}>{btnL(b)}</button>)}</span>
-        {clockUi}
         <FsBtn />
+        {clockUi}
       </div>}
       {compact && sideOpen && <div className="fp-side-bg" onClick={() => setSideOpen(false)} />}
       <aside className="fp-side">
@@ -1637,7 +1664,7 @@ export default function ForgeTable({ sid, data, onClose, onAgain, againLabel, se
             <CardPx className="small" onChange={() => redraw(x => x + 1)} />
             {touchDev && <button className="link small" onClick={rotate} title={tx('Rodar a mesa (deitado / ao alto), mesmo com a rotação automática desligada')}>⟳ {tx('rodar')}</button>}
             <button className={`link small ${matOpen ? 'on' : ''}`} onClick={() => setMatOpen(x => !x)} aria-expanded={matOpen} title={tx('Padrão da mesa')}>🎨 {tx('tapete')}</button>
-            <button className="link small" onClick={() => send({ c: 'concede' })}>🏳 {tx('desistir')}</button>
+            <button className="link small" onClick={() => { setSideOpen(false); send({ c: 'concede' }) }}>🏳 {tx('desistir')}</button>
           </div>
           {matOpen && <MatPick onMat={() => redraw(x => x + 1)} />}
           {err && <p className="small bad-t">{err}</p>}

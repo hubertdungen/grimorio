@@ -155,7 +155,8 @@ export function useOverlap(tableRef) {
   useLayoutEffect(() => {
     const root = tableRef.current
     if (!root) return
-    const tb = () => root.getBoundingClientRect().bottom
+    const stageEl = root.closest('.fp-stage'), stageH = +(stageEl?.dataset.stageH || 0), stageSc = +(stageEl?.dataset.sc || 1)
+    const tb = () => (stageH ? root.getBoundingClientRect().top + stageH * stageSc : root.getBoundingClientRect().bottom)
     const tight = () => [...root.querySelectorAll('.bside')].some(bs => {
       // só as filas: o que flutua (o sítio onde a carta vai cair, .fp-slot, camadas absolutas) não conta como fila a encavalitar
       const ks = [...bs.children].filter(k => k.offsetHeight && !k.classList.contains('bfree') && !k.classList.contains('fp-slot') && getComputedStyle(k).position !== 'absolute').map(k => k.getBoundingClientRect())
@@ -229,21 +230,43 @@ export function useOverlap(tableRef) {
 // mesa compacta (telemóvel e tablet; ou sempre / nunca, Definições › Mesa): a mesa fica com o ecrã todo — as barras da app
 // escondem-se (☰ mostra-as), o painel lateral vira gaveta e OK / Acabar o turno ficam numa barra só, por baixo da mesa (ou à
 // direita, num ecrã muito largo e baixo como o telemóvel deitado). --chrome-h: a altura do que fica por cima da mesa
-export const COMPACT_Q = '(pointer: coarse), (max-width: 900px), (max-height: 560px)'
+export const COMPACT_Q = '(pointer: coarse), (max-width: 900px), (max-height: 560px), ((max-width: 1100px) and (orientation: portrait))'
 export const isCompact = () => { const l = fpPrefs().layout; return l === 'compact' || (l === 'auto' && matchMedia(COMPACT_Q).matches) }
-export function useGameFocus(boxRef) {
+export function useGameFocus(boxRef, ready = true) {
   const pick = isCompact
   const [compact, setCompact] = useState(pick), [chrome, setChrome] = useState(false)
   useEffect(() => { const m = matchMedia(COMPACT_Q), f = () => setCompact(pick()); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const box = boxRef.current
     document.body.classList.toggle('fp-chrome', compact && chrome)
-    if (!compact || !box) return
-    const top = () => box.style.setProperty('--chrome-h', `${Math.max(0, Math.round(box.getBoundingClientRect().top + (box.closest('.coliseu:fullscreen') ? 0 : scrollY)))}px`)
-    scrollTo(0, 0); top()
-    addEventListener('resize', top)
-    return () => { removeEventListener('resize', top); document.body.classList.remove('fp-chrome') }
-  }, [compact, chrome])  // eslint-disable-line react-hooks/exhaustive-deps
+    if (!box) return
+    const sync = () => {
+      const vh = Math.round(window.visualViewport?.height || innerHeight)
+      box.style.setProperty('--fp-vh', `${vh}px`)
+      const bar = box.querySelector('.fp-actbar')
+      box.style.setProperty('--actbar-h', `${bar ? Math.round(bar.offsetHeight) : 0}px`)
+      if (compact) {
+        box.style.setProperty('--chrome-h', `${Math.max(0, Math.round(box.getBoundingClientRect().top + (box.closest('.coliseu:fullscreen') ? 0 : scrollY)))}px`)
+      } else {
+        box.style.removeProperty('--chrome-h')
+      }
+    }
+    if (compact) scrollTo(0, 0)
+    sync()
+    const ro = new ResizeObserver(sync)
+    ro.observe(box)
+    if (box.parentElement) ro.observe(box.parentElement)
+    const bar = box.querySelector('.fp-actbar')
+    if (bar) ro.observe(bar)
+    addEventListener('resize', sync)
+    window.visualViewport?.addEventListener('resize', sync)
+    return () => {
+      ro.disconnect()
+      removeEventListener('resize', sync)
+      window.visualViewport?.removeEventListener('resize', sync)
+      document.body.classList.remove('fp-chrome')
+    }
+  }, [compact, chrome, ready])  // eslint-disable-line react-hooks/exhaustive-deps
   return { compact, chrome, setChrome }
 }
 
@@ -292,9 +315,9 @@ export function useStage(boxRef, wrapRef, ready, own = false, compact = false, a
       // ficava minúscula: aí a mesa fica com a altura toda e o painel vem a seguir, a rolar (a caixa cresce: altura automática)
       // só em ecrãs de toque (telemóvel/tablet): no PC fica como estava
       // telemóvel/tablet (ecrã de toque) com o painel por baixo: a mesa fica sempre com a altura toda e o painel vem a seguir
-      const rest = total - (side?.offsetHeight || 0) - 8, full = below && !own && matchMedia('(pointer: coarse)').matches
-      box.style.height = full ? `${total + (side?.offsetHeight || 0) + 8}px` : tall && !fe ? '' : `${total}px`
-      const bar = full ? box.querySelector('.fp-actbar')?.offsetHeight || 0 : 0  // a barra fixa de OK/Cancelar (telemóvel) tapa o fundo do ecrã
+      const rest = total - (side?.offsetHeight || 0) - 8, full = below && !own && (matchMedia('(pointer: coarse)').matches || innerWidth < innerHeight)
+      const bar = box.querySelector('.fp-actbar')?.offsetHeight || 0  // a barra fixa de OK/Cancelar (telemóvel/tablet) tapa o fundo do ecrã
+      box.style.height = full ? `${total + (side?.offsetHeight || 0) + bar + 8}px` : tall && !fe ? '' : `${total}px`
       const drw = [...box.querySelectorAll(':scope > .fp-drawer')].reduce((n, e) => n + e.offsetHeight, 0)  // gavetas (3–4 jogadores)
       const h = (below && !own && !full ? rest : total - bar) - drw
       const shape = tall ? 'tall' : 'wide'

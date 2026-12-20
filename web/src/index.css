@@ -2447,9 +2447,10 @@ button.kpi { cursor: pointer; } button.kpi:hover { border-color: var(--bad, #e05
 .fp-prompt > p:first-child { min-height: 4.2em; font-size: 15px; } .fp-prompt > .row-btns:first-of-type button { min-height: 40px; font-size: 15px; }
 .fp-tip { font-size: 11px; }
 .fp-pool { display: flex; gap: 4px; } .fp-pool button { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--m); color: #111; font-weight: 700; border: 2px solid #0006; animation: fp-in .4s cubic-bezier(.34, 1.56, .64, 1); }
-.fp-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: #05040bcc; animation: fp-fade .2s ease-out; }
+.fp-modal { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 16px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: #05040bcc; animation: fp-fade .2s ease-out; }
 @keyframes fp-fade { from { opacity: 0; } }
-.fp-ask { max-width: min(900px, 100%); max-height: 90vh; overflow: auto; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--gold); display: grid; gap: 10px; animation: fp-in .35s cubic-bezier(.34, 1.56, .64, 1); }
+.fp-ask { max-width: min(900px, 100%); max-height: 90dvh; overflow: auto; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--gold); display: grid; gap: 10px; animation: fp-in .35s cubic-bezier(.34, 1.56, .64, 1); }
+.fp-ask > .row-btns:last-child { position: sticky; bottom: -16px; z-index: 2; padding: 10px 0 8px; margin-bottom: -10px; background: var(--panel); border-top: 1px solid #ffffff1a; }
 .fp-ask p { margin: 0; white-space: pre-line; }
 .fp-opts { display: flex; flex-wrap: wrap; gap: 10px; --cw: 120px; }
 .fp-opt.on .fp-card { box-shadow: 0 0 0 3px var(--gold); } .fp-optl { text-align: left; } .fp-optl.on { border-color: var(--gold); background: #f2b84b1f; }
@@ -2658,11 +2659,15 @@ body:has(.modal-bg) .live-bar { display: none; }  /* janelas por cima: a barra �
 .fp-grid .fp-opt { position: relative; } .fp-many { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 99px; background: #000c; color: var(--gold2); font-size: 12px; }
 
 /* Forge Play: mesa de tamanho fixo (useStage). Lá dentro tudo em px «lógicos»: nada depende do vw/vh do ecrã */
-.fp-stagebox { position: relative; min-width: 0; overflow: clip; overflow-clip-margin: 100px; }  /* a margem: o halo e o que verte da esfera no canto passam a borda (antes cortava a direito) */
+.fp-stagebox { position: relative; min-width: 0; overflow: clip; overflow-clip-margin: 100px; touch-action: pan-y; }  /* a margem: o halo e o que verte da esfera no canto passam a borda (antes cortava a direito) */
+.fp-stagebox.scrollable { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; }
+.fp-scrollpad { width: 1px; pointer-events: none; }
 .fp-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fp-stage .fp-table.board, .coliseu .fp-stage .fp-table.board, .coliseu:fullscreen .fp-stage .fp-table.board, .coliseu:-webkit-full-screen .fp-stage .fp-table.board {
   --k: 1; --cw: 80px; --ow: 66px; --lw: 60px; --hw: 92px; --ohw: 50px;  /* terrenos a 3/4 das criaturas (eram 0,6: pequenos demais) */
   width: 100%; height: 100%; max-height: none; overflow: clip; overflow-clip-margin: 100px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; align-content: space-between; }
+.fp:not(.ml) .fp-stage .fp-table.board, .coliseu .fp:not(.ml) .fp-stage .fp-table.board, .coliseu:fullscreen .fp:not(.ml) .fp-stage .fp-table.board, .coliseu:-webkit-full-screen .fp:not(.ml) .fp-stage .fp-table.board {
+  min-height: 100%; height: auto; overflow: visible; }
 .fp-stage.tall .fp-table.board, .coliseu .fp-stage.tall .fp-table.board, .coliseu:fullscreen .fp-stage.tall .fp-table.board, .coliseu:-webkit-full-screen .fp-stage.tall .fp-table.board { --cw: 118px; --ow: 90px; --lw: 84px; --hw: 132px; --ohw: 64px; }
 /* a fila das criaturas guarda sempre espaço para auras/equipamentos presos: prender uma não empurra nada */
 .fp-stage .brow.front { min-height: calc(var(--cw) * 1.4 + 28px); }
@@ -3014,8 +3019,8 @@ body:has(.modal-bg) .live-bar { display: none; }  /* janelas por cima: a barra �
 .ml-dice .ml-t { border-radius: 0; margin-left: -1px; } .ml-dice .ml-t:first-of-type { border-radius: 9px 0 0 9px; } .ml-dice .ml-t:last-of-type { border-radius: 0 9px 9px 0; }
 @media (min-width: 901px) { .ml-aside .fp-zoom { max-height: 24vh; } }
 .ml-remote { display: grid; gap: 8px; } .ml-remote summary { cursor: pointer; } .ml-remote[open] summary { margin-bottom: 4px; }
-/* dados na mesa (Forge Play e mesa livre): com dados à vista, um dedo na mesa agarra-os em vez de rolar a página */
-.fp.dice-on .fp-stagebox { touch-action: none; }
+/* dados na mesa livre: com dados à vista, um dedo na mesa agarra-os em vez de rolar a página; no Forge Play o scroll neutro continua livre */
+.fp.ml.dice-on .fp-stagebox { touch-action: none; }
 .ml-ended.win { background: #4ade80; display: flex; gap: 10px; align-items: center; } .ml-ended.res { top: 52px; background: var(--panel); color: var(--text); border: 1px solid var(--gold); display: flex; gap: 8px; align-items: center; font-weight: 600; }
 .ml-fm { display: grid; gap: 10px; } .ml-fm-m { display: grid; gap: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); } .ml-fm-m.mine { border-color: var(--gold); }
 .ml-fm-res { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-left: auto; }
@@ -3256,23 +3261,26 @@ label.chk.off .why { display: block; flex-basis: 100%; margin: 2px 0 0 24px; opa
 .board .bside.bottom:not(.compact) > .bhud.withhand > .fp-hand { width: min(62%, calc(100% - 24px)); }
 @media (pointer: coarse) { body:has(.fp-stagebox) .live-bar, body:has(.fp-stagebox) .live-bar-pad { display: none; } }  /* telemóvel/tablet a jogar: a barra do torneio ao vivo tapava o fundo da mesa */
 
-/* ---------- telemóvel/tablet (ecrã de toque): barra fixa com o pedido e OK/Cancelar, mão larga, lados equilibrados ---------- */
+/* ---------- telemóvel/tablet (ecrã de toque ou retrato): barra fixa com o pedido e OK/Cancelar, mão larga, lados equilibrados ---------- */
 .fp-actbar { display: none; }
+.fp:not(.compact) .fp-actbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+  background: #10131ff2; border-top: 1px solid #ffffff22; box-shadow: 0 -6px 18px #0008; max-height: min(44dvh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.fp:not(.compact) .fp-actbar.mine { border-top-color: var(--gold); }
+.fp:not(.compact) .fp-actbar > p { flex: 1 1 180px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.25; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fp:not(.compact) .fp-actbar > p.open { flex: 1 0 100%; -webkit-line-clamp: 10; }
+.fp:not(.compact) .fp-actbar > :is(.fp-for, .fp-start-choices, .fp-unstick, .fp-selpick, .fp-phy, .fp-clock) { order: 5; flex: 1 0 100%; min-width: 0; }
+.fp:not(.compact) .fp-actbar .row-btns { flex: 0 0 auto; margin-left: auto; gap: 6px; }
+.fp:not(.compact) .fp-actbar .row-btns button { min-height: 40px; padding: 6px 14px; }
+.fp:not(.compact) .fp-actbar .fp-pool { flex: none; }
+/* no painel de baixo não se repete o pedido nem os botões (estão na barra) e reserva-se a altura da barra */
+.fp:has(> .fp-actbar):not(.compact) { padding-bottom: calc(var(--actbar-h, 64px) + 8px); }
+.fp:has(> .fp-actbar):not(.compact) .fp-side .fp-prompt > p:first-of-type,
+.fp:has(> .fp-actbar):not(.compact) .fp-side .fp-prompt > .row-btns:not(.small) { display: none; }
+.fp-stage.tall .board .bside.bottom:not(.compact) > .bhud.withhand { flex-wrap: wrap; row-gap: 8px; align-items: center; }
+.fp-stage.tall .board .bside.bottom:not(.compact) > .bhud.withhand > .fp-hand { position: static; transform: none; order: 5; flex: 0 0 100%; width: 100%; }
 @media (pointer: coarse) {
-  .fp-actbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; display: flex; align-items: center; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
-    background: #10131ff2; border-top: 1px solid #ffffff22; box-shadow: 0 -6px 18px #0008; }
-  .fp-actbar.mine { border-top-color: var(--gold); }
-  .fp-actbar p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .fp-actbar .row-btns { flex: none; gap: 6px; }
-  .fp-actbar .row-btns button { min-height: 40px; padding: 6px 14px; }
-  .fp-actbar .fp-pool { flex: none; }
-  /* no painel de baixo não se repete o pedido nem os botões (estão na barra) */
-  .fp-side .fp-prompt > p:first-of-type, .fp-side .fp-prompt > .row-btns:not(.small) { display: none; }
-  .fp { padding-bottom: 64px; }  /* o fim da página não fica por baixo da barra */
   .fp .board .bside.bottom:not(.compact) > .bhud.withhand > .fp-hand { width: calc(100% - 16px); max-width: none; }  /* mão quase à largura toda: no telemóvel encostava de mais */
-  /* ao alto a mão larga tapava o nome, a vida e os montes (biblioteca/cemitério/exílio): vai para uma linha só dela, por baixo */
-  .fp-stage.tall .board .bside.bottom:not(.compact) > .bhud.withhand { flex-wrap: wrap; row-gap: 2px; }
-  .fp-stage.tall .board .bside.bottom:not(.compact) > .bhud.withhand > .fp-hand { position: static; transform: none; order: 5; flex: 0 0 100%; width: 100%; }
   .fp-stage.tall .fp-table.board { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1.3fr); }  /* ao alto: o teu lado já não fica muito maior do que o do adversário */
 }
 /* ---------- combate: a fase brilha logo ao entrar e a declaração de atacantes nota-se ---------- */
@@ -4198,21 +4206,23 @@ button:hover > .ic .acc, a:hover > .ic .acc, button:hover > i > .ic .acc { opaci
 /* ---------- mesa compacta (useGameFocus em tablekit.js): no telemóvel e no tablet a mesa fica com o ecrã todo ----------
    as barras da app (cabeçalho, áreas, deck, barra do Coliseu e do jogo, rodapé) saem: ☰ na barra da mesa mostra-as e a mesa
    encolhe para caber por baixo (--chrome-h); o painel lateral vira gaveta (⋯); OK / Acabar o turno numa barra só */
-body:has(.fp.compact):not(.fp-chrome) :is(header.top, .guest-bar, .col-bar, .rodar-hint, .fp-bar, .fr-bar) { display: none !important; }
+body:has(.fp.compact):not(.fp-chrome) :is(header.top, .guest-bar, .col-bar, .rodar-hint, .fp-bar, .fr-bar, .crumbs) { display: none !important; }
 body:has(.fp.compact) :is(footer.foot, .live-bar, .live-bar-pad) { display: none !important; }
 body:has(.fp.compact) :is(.area.coliseu, .view.fp-view) { padding: 0; margin: 0; max-width: none; }
-.fp.compact { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0; padding: 0; min-height: 0;
-  height: max(50vh, calc(100vh - var(--chrome-h, 0px))); height: max(50svh, calc(100svh - var(--chrome-h, 0px))); }  /* com as barras à vista num ecrã baixo a mesa fica com metade e a página rola */
-.coliseu:fullscreen .fp.compact { height: max(50vh, calc(100vh - var(--chrome-h, 0px))); }
+.fp.compact { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0; padding: 0; min-height: 220px;
+  height: calc(var(--fp-vh, 100dvh) - var(--chrome-h, 0px)); }
+.coliseu:fullscreen .fp.compact { height: calc(var(--fp-vh, 100dvh) - var(--chrome-h, 0px)); }
 .fp.compact .fp-stagebox { min-height: 0; }
 .fp.compact .fs-mini.on-table, .fp.compact .fp-zoom { display: none; }
-.fp.compact .fp-actbar { position: relative; left: auto; right: auto; bottom: auto; z-index: 40; display: flex; align-items: center; gap: 6px; min-width: 0;
-  padding: 5px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+.fp.compact .fp-actbar { position: sticky; left: auto; right: auto; bottom: 0; z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0;
+  max-height: min(44dvh, 320px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
   background: #10131ff2; border-top: 1px solid #ffffff22; box-shadow: 0 -6px 18px #0008; }
 .fp.compact .fp-actbar.mine { border-top-color: var(--gold); }
-.fp.compact .fp-actbar > p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.3; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.fp.compact .fp-actbar > p.open { -webkit-line-clamp: 8; }
-.fp.compact .fp-actbar .row-btns { flex: none; gap: 6px; flex-wrap: nowrap; }
+.fp.compact .fp-actbar > p { flex: 1 1 160px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.3; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fp.compact .fp-actbar > p.open { flex: 1 0 100%; -webkit-line-clamp: 10; }
+.fp.compact .fp-actbar > :is(.fp-for, .fp-start-choices, .fp-unstick, .fp-selpick, .fp-phy, .fp-clock) { order: 5; flex: 1 0 100%; min-width: 0; }
+.fp.compact .fp-actbar .row-btns { flex: 0 0 auto; margin-left: auto; gap: 6px; flex-wrap: nowrap; }
 .fp.compact .fp-actbar .row-btns button { min-height: 40px; padding: 6px 14px; white-space: nowrap; }
 .fp.compact .fp-actbar .fp-pool { flex: none; }
 .fp.compact .fs-mini.on { border-color: var(--gold); color: var(--gold); }
@@ -4343,15 +4353,16 @@ body:has(.fp.compact) :is(.area.coliseu, .view.fp-view) { padding: 0; margin: 0;
   .fp.compact { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
   /* coluna estreita (84 px; era 143, quase vazia): ☰ ⋯ ⛶ em cima, o pedido em letra pequena (toca: abre-se inteiro por cima
      da mesa), OK e Acabar o turno em baixo, ao alcance do polegar */
-  .fp.compact .fp-actbar { display: flex; flex-direction: column; align-items: stretch; gap: 5px; width: 84px; overflow: visible;
+  .fp.compact .fp-actbar { position: relative; bottom: auto; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 5px; width: 84px; max-height: none; overflow: visible;
     padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 6px;
     border-top: 0; border-left: 1px solid #ffffff22; box-shadow: -6px 0 18px #0008; }
   .fp.compact .fp-actbar.mine { border-left-color: var(--gold); }
+  .fp.compact .fp-actbar > :is(.fp-for, .fp-start-choices, .fp-unstick, .fp-selpick, .fp-phy, .fp-clock) { order: 0; flex: 0 0 auto; }
   .fp.compact .fp-actbar > .fs-mini { order: -1; flex: none; width: 100%; min-height: 34px; padding: 0; }
   .fp.compact .fp-actbar > p { flex: 0 1 auto; -webkit-line-clamp: 6; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
   .fp.compact .fp-actbar > p.open { position: absolute; right: calc(100% + 6px); top: 48px; width: min(280px, 60vw); -webkit-line-clamp: 14; padding: 8px 10px; font-size: 13px;
     background: var(--panel); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 10px 30px #000b; z-index: 50; }
-  .fp.compact .fp-actbar .row-btns { margin-top: auto; flex-direction: column; gap: 5px; }
+  .fp.compact .fp-actbar .row-btns { margin-left: 0; margin-top: auto; flex-direction: column; gap: 5px; }
   .fp.compact .fp-actbar .row-btns button { width: 100%; min-height: 44px; padding: 4px; white-space: normal; font-size: 13px; line-height: 1.15; }
   .fp.compact .fp-actbar .fp-pool { flex-wrap: wrap; justify-content: center; }
   .fp.compact .fp-actbar > .fp-clock { flex-wrap: wrap; justify-content: center; margin: 0; padding: 4px; gap: 4px; font-size: 10px; text-align: center; }

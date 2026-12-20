@@ -32,7 +32,7 @@ export const gestures = () => ({
 
 let claimed = -1e9, press = null, eatUntil = 0, tip = null, hovered = null
 // uma peça tratou ela própria o tocar e manter: vibra um pouco e o geral não faz mais nada
-export const held = (ms = 12) => { hideTip(); if (press) press.eat = true; claimed = performance.now(); try { navigator.vibrate?.(ms) } catch { /* sem vibração */ } }
+export const held = (ms = 12) => { hideTip(); if (press) press.eat = press.claimed = true; claimed = performance.now(); try { navigator.vibrate?.(ms) } catch { /* sem vibração */ } }
 
 const NATIVE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]'  // o browser trata (selecionar, colar, abrir)
 const NOCALLOUT = 'img, svg, canvas, .fp, .board, .pc, .fp-card'
@@ -53,7 +53,7 @@ function fire() {
   const p = press
   if (!p || p.done) return
   p.done = true
-  if (performance.now() - claimed < 300) { p.used = p.eat = true; return }  // já tratado pela própria peça (o toque que se segue também não é clique)
+  if (p.claimed || performance.now() - claimed < 300) { p.used = p.eat = true; return }  // já tratado pela própria peça (o toque que se segue também não é clique)
   const t = p.target
   if (!t.isConnected || t.closest(NATIVE)) return
   p.eat = true; p.synth = true
