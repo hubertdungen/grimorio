@@ -3275,6 +3275,7 @@ label.chk.off .why { display: block; flex-basis: 100%; margin: 2px 0 0 24px; opa
 .fp:not(.compact) .fp-actbar .fp-pool { flex: none; }
 /* no painel de baixo não se repete o pedido nem os botões (estão na barra) e reserva-se a altura da barra */
 .fp:has(> .fp-actbar):not(.compact) { padding-bottom: calc(var(--actbar-h, 64px) + 8px); }
+.fp:has(> .fp-actbar) .fp-toast { bottom: calc(var(--actbar-h, 64px) + 12px); }
 .fp:has(> .fp-actbar):not(.compact) .fp-side .fp-prompt > p:first-of-type,
 .fp:has(> .fp-actbar):not(.compact) .fp-side .fp-prompt > .row-btns:not(.small) { display: none; }
 .fp-stage.tall .board .bside.bottom:not(.compact) > .bhud.withhand { flex-wrap: wrap; row-gap: 8px; align-items: center; }
@@ -4366,6 +4367,7 @@ body:has(.fp.compact) :is(.area.coliseu, .view.fp-view) { padding: 0; margin: 0;
   .fp.compact .fp-actbar .row-btns button { width: 100%; min-height: 44px; padding: 4px; white-space: normal; font-size: 13px; line-height: 1.15; }
   .fp.compact .fp-actbar .fp-pool { flex-wrap: wrap; justify-content: center; }
   .fp.compact .fp-actbar > .fp-clock { flex-wrap: wrap; justify-content: center; margin: 0; padding: 4px; gap: 4px; font-size: 10px; text-align: center; }
+  .fp.compact .fp-toast { bottom: 18px; }
 }
 
 /* ---------- mesas com 3–4 em gavetas (Forge Play; Definições › Mesa › «Mesas com 3–4») ----------
